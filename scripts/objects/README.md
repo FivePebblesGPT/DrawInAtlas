@@ -101,7 +101,7 @@ are retained. No owner UX gate is treated as satisfied by these headless tests.
 ## Validation
 
 ```sh
-# Root Atlas project (requires Godot 4.8 beta 2)
+# Root Atlas project (requires Godot 4.8-rc1)
 godot --headless --editor --path . --import --quit
 godot --headless --path . --script res://tests/object_assets_smoke.gd
 python3 -m unittest discover -s tests -p 'test_drawing_*.py'

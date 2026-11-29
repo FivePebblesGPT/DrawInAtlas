@@ -16,8 +16,8 @@ MAKEFILE = ROOT / "Makefile"
 def validate_fill_workflow(text: str) -> None:
     """Reject a runner that would profile an unregistered or wrong native engine."""
     lock = tomllib.loads(LOCK.read_text(encoding="utf-8"))
-    godot_pin = re.sub(r"^(\d+\.\d+)\.(beta\d+)$", r"\1.0-\2", lock["godot"]["version"])
-    # The pinned 4.8.beta4 lock maps to the setup-godot 4.8.0-beta4 version.
+    godot_pin = re.sub(r"^(\d+\.\d+)\.((?:beta|rc)\d+)$", r"\1.0-\2", lock["godot"]["version"])
+    # The pinned 4.8.rc1 lock maps to the setup-godot 4.8.0-rc1 version.
     if len(re.findall(r"(?m)^\s+version: " + re.escape(godot_pin) + r"\s*$", text)) != 1:
         raise ValueError("fill runner must use the toolchain's pinned Godot version")
     if not re.search(r"(?m)^\s+toolchain: " + re.escape(lock["rust"]["version"]) + r"\s*$", text):
@@ -54,7 +54,7 @@ class FillNativeCiTests(unittest.TestCase):
             source.replace("make build TOOLCHAIN=system", "true"),
             source.replace("make build TOOLCHAIN=system", "make stage-drawing TOOLCHAIN=system"),
             source.replace("set -euo pipefail", "set -e", 1),
-            source.replace("version: 4.8.0-beta4", "version: 4.8.0-beta3"),
+            source.replace("version: 4.8.0-rc1", "version: 4.8.0-beta4"),
             source.replace("toolchain: 1.99.1", "toolchain: 1.100.0"),
             source.replace(build_step.group(), "").replace("      - name: Upload measured evidence", build_step.group() + "      - name: Upload measured evidence"),
         ):

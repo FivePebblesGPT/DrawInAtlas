@@ -722,7 +722,7 @@ def execute(godot: str, *, runs: int = 1, large_only: bool = False,
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--godot", required=True, help="Godot 4.8 beta 2 executable")
+    parser.add_argument("--godot", required=True, help=f"Godot {EXPECTED_VERSION} executable")
     parser.add_argument("--runs", type=int, default=1, choices=[1, 2, 3])
     parser.add_argument("--output", type=Path, help="Write raw JSON evidence outside repository")
     parser.add_argument("--quad-publication-only", action="store_true",

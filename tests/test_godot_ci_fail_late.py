@@ -33,7 +33,7 @@ class GodotCIFailLateTests(unittest.TestCase):
         self.assertIn("Verify T-092 compact Colors, history cursor, and isolated app preferences", workflow)
         self.assertIn("Verify T-093 Object source discovery, recent-root consent, image import and safe Open", workflow)
         for name, block in blocks:
-            if name.startswith(("Install Godot ", "Verify the exact beta engine")) or name in {"Summarize CI failures", "Export sanitized hosted CI evidence", "Upload hosted CI evidence (including red runs)"}:
+            if name.startswith("Install Godot ") or name in {"Verify the exact Godot release candidate", "Summarize CI failures", "Export sanitized hosted CI evidence", "Upload hosted CI evidence (including red runs)"}:
                 continue
             with self.subTest(name=name):
                 self.assertRegex(block, r"(?m)^        id: ci_[a-z0-9_]+$")

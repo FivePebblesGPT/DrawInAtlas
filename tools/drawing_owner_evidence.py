@@ -254,8 +254,8 @@ def validate(manifest: Any, directory: Path) -> tuple[list[str], int, int]:
         if not COMMIT.fullmatch(str(environment.get("commit", ""))):
             problems.append("Physical results require an exact 40-character Git commit")
         version = environment.get("godot_version")
-        if not isinstance(version, str) or not version.startswith("4.8.beta2.official."):
-            problems.append("Physical results require exact Godot 4.8 beta2 version")
+        if not isinstance(version, str) or not version.startswith("4.8.rc1.official."):
+            problems.append("Physical results require exact Godot 4.8-rc1 version")
         if not _valid_timestamp(environment.get("timestamp")):
             problems.append("Physical results require an offset-aware ISO 8601 timestamp")
         if not WINDOW.fullmatch(str(environment.get("window_px", ""))):

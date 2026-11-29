@@ -36,7 +36,7 @@ The historical `Godot_v4.8b3_rust_hokusai_bundle8.tar.zst` remains an
 accepted SHA-256 checked input for transition, not the source of truth.
 Every normal staged app requires both `libdrawing_brush.so` and
 `drawing_brush.gdextension`; missing native binaries fail explicitly.
-The tested target is Linux x86-64, Godot 4.8 beta 3, Rust 1.99.1,
+The pinned build target is Linux x86-64, Godot 4.8-rc1, Rust 1.99.1,
 Hokusai 0.3.0 and godot-rust 0.5.5 using the Godot 4.7 ABI.
 
 ## Regression suite

@@ -28,11 +28,11 @@ class EngineCompatibilityTests(unittest.TestCase):
             with self.subTest(fixture=name):
                 pinned = json.loads((ROOT / "tools/benchmarks" / name).read_text())
                 self.assertEqual(pinned["godot_version"], "4.8-beta2 (official)")
-                regenerated = {**pinned, "godot_version": "4.8-beta4 (official)"}
+                regenerated = {**pinned, "godot_version": "4.8-rc1 (official)"}
                 require_current_engine_matches_pinned_beta2(pinned, regenerated)
                 for mutation in (
                     lambda p: p.update(godot_version="4.8-beta2 (official)"),
-                    lambda p: p.update(godot_version="4.8-beta3 (official)"),
+                    lambda p: p.update(godot_version="4.8-beta4 (official)"),
                     lambda p: p.update(unexpected=True),
                     lambda p: p.pop("cases"),
                     lambda p: p["cases"].reverse(),
@@ -43,14 +43,14 @@ class EngineCompatibilityTests(unittest.TestCase):
                     with self.assertRaises(AssertionError):
                         require_current_engine_matches_pinned_beta2(pinned, changed)
                 altered_pinned = copy.deepcopy(pinned)
-                altered_pinned["godot_version"] = "4.8-beta4 (official)"
+                altered_pinned["godot_version"] = "4.8-rc1 (official)"
                 with self.assertRaises(AssertionError):
                     require_current_engine_matches_pinned_beta2(altered_pinned, regenerated)
 
     def test_native_brush_relocation_preserves_every_historical_pixel(self) -> None:
         pinned = json.loads((ROOT / "tools/benchmarks/t068_skia_brush_oracle.json").read_text())
         live = copy.deepcopy(pinned)
-        live["godot_version"] = "4.8-beta4 (official)"
+        live["godot_version"] = "4.8-rc1 (official)"
         live["anchor_x"], live["anchor_y"] = BRUSH_NATIVE_ANCHORS
         require_native_brush_matches_pinned_beta2(pinned, live)
 

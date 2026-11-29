@@ -190,7 +190,7 @@ class PortableReleaseGateTests(unittest.TestCase):
             assert isinstance(env, dict)
             self.assertNotIn("GODOT_PROJECT_PATH", env)
             self.assertNotEqual(env["HOME"], str(Path.home()))
-            return Completed(0, "Godot Engine v4.8.beta4\n" + ("NATIVE_EXTENSION_READY\n" if probe else ""))
+            return Completed(0, "Godot Engine v4.8.rc1\n" + ("NATIVE_EXTENSION_READY\n" if probe else ""))
 
         with patch.object(release.subprocess, "run", side_effect=checked):
             success = release.inspect_release(self.stage, self.linux, None, launch=True)

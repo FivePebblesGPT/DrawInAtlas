@@ -7,7 +7,7 @@ point; Cargo still owns incremental Rust compilation and Godot owns imports.
 ## Linux x86-64: developer's installed tools
 
 Requires GNU Make, Python >=3.11, Bash, Rust >=1.94 with Cargo/rustfmt,
-Godot 4.8 beta4 and (for linting) uv.
+Godot 4.8-rc1 and (for linting) uv.
 
     cp local.mk.example local.mk
     # Update paths in local.mk, or pass explicit command-line overrides.
@@ -21,7 +21,7 @@ Godot 4.8 beta4 and (for linting) uv.
 
 Example without local.mk:
 
-    make drawing TOOLCHAIN=system GODOT=/opt/Godot_v4.8-beta4_linux.x86_64
+    make drawing TOOLCHAIN=system GODOT=/opt/Godot_v4.8-rc1_linux.x86_64
 
 The system mode checks tool versions with `make doctor` but does not promise
 identical binaries across machines. GNU Make assignments override local.mk,

@@ -12,17 +12,17 @@ jobs:
         with:
           # Godot cannot import LFS pointer text as textures.
           lfs: true
-      - name: Install Godot 4.8-beta4 (standard, non-.NET)
+      - name: Install Godot 4.8-rc1 (standard, non-.NET)
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.8.0-beta4
+          version: 4.8.0-rc1
           use-dotnet: false
           include-templates: true
-      - name: Verify the exact beta engine
+      - name: Verify the exact Godot release candidate
         shell: bash
         timeout-minutes: 10
         run: |
-          godot --version | grep -Fx '4.8.beta4.official.b070e63b1'
+          godot --version | grep -Fx '4.8.rc1.official.7c97c2977'
           # All runnable consumers require native classes before their first import.
           make test TOOLCHAIN=system
       - name: Enforce explicit types in owned GDScript and skill examples

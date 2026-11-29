@@ -10,10 +10,10 @@ version = "1.99.1"
 components = ["rustfmt", "clippy"]
 
 [godot]
-version = "4.8.beta4"
-url = "https://github.com/godotengine/godot-builds/releases/download/4.8-beta4/Godot_v4.8-beta4_linux.x86_64.zip"
-sha256 = "5579ef508cf88ccae6a029910265b7a8277a24d4d6abd9fe59378e110cc10bef"
-executable = "Godot_v4.8-beta4_linux.x86_64"
+version = "4.8.rc1"
+url = "https://github.com/godotengine/godot-builds/releases/download/4.8-rc1/Godot_v4.8-rc1_linux.x86_64.zip"
+sha256 = "6c388a62dc899d1cf37334fd28733d4277aeea99d71918b9a5810af50cd38eba"
+executable = "Godot_v4.8-rc1_linux.x86_64"
 
 [uv]
 version = "0.13.8"

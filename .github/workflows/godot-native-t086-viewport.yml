@@ -11,10 +11,10 @@ jobs:
         with:
           lfs: true
           fetch-depth: 1 # Archived pre-cache fixture works even after squashing commits.
-      - name: Install pinned Godot 4.8 beta 3
+      - name: Install pinned Godot 4.8-rc1
         uses: chickensoft-games/setup-godot@v2
         with:
-          version: 4.8.0-beta4
+          version: 4.8.0-rc1
           use-dotnet: false
       - name: Install pinned Rust 1.99.1 and rustfmt
         uses: dtolnay/rust-toolchain@stable

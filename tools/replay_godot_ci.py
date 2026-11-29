@@ -24,7 +24,7 @@ from typing import Any
 from report_godot_ci import WORKFLOW, expected_check_ids, summarize
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE_VERSION = "4.8.beta4.official.b070e63b1"
+ENGINE_VERSION = "4.8.rc1.official.7c97c2977"
 STEP_START = re.compile(r"^      - name: (.+)$", re.MULTILINE)
 STEP_ID = re.compile(r"^        id: (ci_[a-z0-9_]+)$", re.MULTILINE)
 RUN_LINE = re.compile(r"^        run: (.+)$", re.MULTILINE)

@@ -46,7 +46,7 @@ and a built native extension; **not** a native-absent release):
 make native
 mkdir -p /tmp/drawing-release
 python3 tools/build_drawing_app.py --output /tmp/drawing-release/project
-# Use the same Godot beta3 executable selected for building the extension.
+# Use the same Godot 4.8-rc1 executable and its matching export templates.
 godot --headless --editor --path /tmp/drawing-release/project --import --quit
 godot --headless --path /tmp/drawing-release/project --export-release Linux \
   /tmp/drawing-release/Drawing.x86_64

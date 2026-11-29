@@ -118,7 +118,7 @@ def validated_engine(raw: Any) -> dict[str, str]:
     """Attest actual Godot version/hash, not a historical provenance label."""
     lock = tomllib.loads((Path(__file__).resolve().parents[2] / "toolchain.lock.toml")
                          .read_text(encoding="utf-8"))
-    pin = re.fullmatch(r"(\d+)\.(\d+)\.(beta\d+)", lock["godot"]["version"])
+    pin = re.fullmatch(r"(\d+)\.(\d+)\.((?:beta|rc)\d+)", lock["godot"]["version"])
     if pin is None or not isinstance(raw, dict):
         raise ValueError("missing or unsupported Godot engine provenance")
     major, minor, status = pin.groups()
