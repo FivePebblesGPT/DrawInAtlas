@@ -43,8 +43,8 @@ class FillProfileTests(unittest.TestCase):
     def witness(trials: int = 21) -> dict:
         return {
             "schema": "t068-bucket-frame-v1", "failures": 0,
-            "engine": {"major": 4, "minor": 8, "status": "rc1", "build": "official",
-                       "hash": "7c97c297793ce4711679491d34693a5719a79ebe"},
+            "engine": {"major": 4, "minor": 8, "patch": 0, "status": "stable", "build": "official",
+                       "hash": "6b1d9928daae3867beddb1110a99468b4b09cf34"},
             "configured_trials_per_size": trials, "checks": trials * 15 + 20,
             "cases": [{"size": size, "trials": trials,
                        "cpu_dispatch": {"samples_ms": [1.0] * trials},
@@ -72,8 +72,8 @@ class FillProfileTests(unittest.TestCase):
 
     def test_engine_provenance_rejects_wrong_version_build_or_hash(self) -> None:
         engine = self.witness()["engine"]
-        self.assertEqual(validated_engine(engine)["version"], "4.8.rc1")
-        for field, value in (("major", 5), ("minor", 7), ("status", "beta4"),
+        self.assertEqual(validated_engine(engine)["version"], "4.8.stable")
+        for field, value in (("major", 5), ("minor", 7), ("patch", 1), ("status", "rc1"),
                              ("build", "custom"), ("hash", "bad"), ("hash", None)):
             broken = {**engine, field: value}
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):

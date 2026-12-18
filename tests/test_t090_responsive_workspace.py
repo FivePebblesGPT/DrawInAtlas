@@ -137,7 +137,7 @@ class ResponsiveDrawingWorkspaceTests(unittest.TestCase):
     def test_cold_native_workflow_builds_required_extension_before_import(self) -> None:
         workflow = (ROOT / ".github/workflows/godot-native-t090-workspace.yml").read_text()
         self.assertIn("make build TOOLCHAIN=system", workflow)
-        self.assertIn("toolchain: 1.99.1", workflow)
+        self.assertIn("./.github/actions/setup-godot-ci", workflow)
         self.assertNotIn("python3 tools/build_drawing_app.py --in-place", workflow)
         self.assertLess(workflow.index("make build TOOLCHAIN=system"),
                         workflow.index("res://tests/responsive_workspace_native.gd"))

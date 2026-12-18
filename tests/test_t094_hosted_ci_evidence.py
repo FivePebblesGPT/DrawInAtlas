@@ -18,7 +18,7 @@ from report_godot_ci import WORKFLOW, expected_check_ids  # noqa: E402
 
 COMMIT = "a" * 40
 RUN_ID = "42140327784"
-ENGINE = "4.8.rc1.official.7c97c2977"
+ENGINE = "4.8.stable.official.6b1d9928d"
 WORKFLOW_TEXT = WORKFLOW.read_text(encoding="utf-8")
 IDS = expected_check_ids(WORKFLOW_TEXT)
 
@@ -144,7 +144,7 @@ class HostedCIEvidenceTests(unittest.TestCase):
 
     def test_workflow_uploads_red_and_green_artifacts_after_summary(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertEqual(workflow.count("actions/upload-artifact@v4"), 1)
+        self.assertEqual(workflow.count("actions/upload-artifact@"), 1)
         self.assertLess(workflow.index("name: Summarize CI failures"),
                         workflow.index("name: Export sanitized hosted CI evidence"))
         self.assertLess(workflow.index("name: Export sanitized hosted CI evidence"),

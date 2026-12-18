@@ -15,7 +15,7 @@ class LiveStrokeCIContracts(unittest.TestCase):
         self.workflow = (ROOT / ".github/workflows/godot-native-t085-stroke.yml").read_text()
 
     def test_native_extension_built_before_either_consumer_import(self) -> None:
-        self.assertIn("toolchain: 1.99.1", self.workflow)
+        self.assertIn("./.github/actions/setup-godot-ci", self.workflow)
         self.assertIn("make build TOOLCHAIN=system", self.workflow)
         self.assertNotIn("python3 tools/build_drawing_app.py --in-place", self.workflow)
         self.assertLess(

@@ -19,12 +19,12 @@ class T092ColorsHistoryTests(unittest.TestCase):
 
     def test_native_workflow_stages_imports_and_collects_software_evidence(self) -> None:
         workflow = (ROOT / ".github/workflows/godot-native-t092-color-history.yml").read_text()
-        for field in ("workflow_dispatch", "dtolnay/rust-toolchain@stable",
-                      "toolchain: 1.99.1", "make build TOOLCHAIN=system",
+        for field in ("workflow_dispatch",
+                      "./.github/actions/setup-godot-ci", "make build TOOLCHAIN=system",
                       "xvfb-run", "color_history_native.gd", "T092_SCREENSHOTS",
                       "check_native_t092_log.py", "t092_atlas_history_native.gd",
                       "T092_ATLAS_PASSED", "check_godot_model_log.py",
-                      "upload-artifact@v4"):
+                       "upload-artifact@"):
             with self.subTest(field=field):
                 self.assertIn(field, workflow)
 

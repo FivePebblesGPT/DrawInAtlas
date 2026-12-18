@@ -1,3 +1,12 @@
+## Godot 4.8-stable CI environment
+
+Linux Godot 4.8-stable jobs use the digest-pinned upstream
+[`barichello/godot-ci:4.8`](https://hub.docker.com/r/barichello/godot-ci).
+The shared setup action exposes the image's export templates to GitHub
+Actions and installs Rust from `toolchain.lock.toml`. Local replay still runs
+the check scripts with local tools. Windows and the historical T-068 beta2
+benchmark install their own engine versions.
+
 ## 2026-11-19 — T-211 current required-native CI coverage
 
 The three historical **scripted-delta** tests below were written for a
@@ -29,7 +38,7 @@ The local tested command for the software X11 benchmark is:
 
 ```
 python3 tools/run_t146_hokusai_bench.py \
-  --godot /path/to/Godot_v4.8-rc1_linux.x86_64 \
+  --godot /path/to/Godot_v4.8-stable_linux.x86_64 \
   --output /tmp/t153-bench --cold 1 --warm 0
 ```
 

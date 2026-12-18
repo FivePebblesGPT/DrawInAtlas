@@ -24,7 +24,8 @@ from typing import Any
 from report_godot_ci import WORKFLOW, expected_check_ids, summarize
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE_VERSION = "4.8.rc1.official.7c97c2977"
+ENGINE_VERSION = "4.8.stable.official.6b1d9928d"
+CI_CONTAINER = "barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2"
 STEP_START = re.compile(r"^      - name: (.+)$", re.MULTILINE)
 STEP_ID = re.compile(r"^        id: (ci_[a-z0-9_]+)$", re.MULTILINE)
 RUN_LINE = re.compile(r"^        run: (.+)$", re.MULTILINE)
@@ -42,10 +43,9 @@ class Check:
 def _validate_workflow_envelope(workflow: str) -> None:
     """Reject workflow/job settings the local Bash replay does not model.
 
-    The complete checked-in workflow has one Ubuntu job, triggered by push
-    and pull request. Step-only snippets are allowed for unit tests; a full
-    workflow must keep this known execution context. This is a conservative
-    indentation contract, not a general-purpose YAML parser.
+    Accept the current pinned image and the runner-only envelope used by
+    historical records. The replay executes the check scripts with local
+    tools in either case. Step-only snippets are allowed for unit tests.
     """
     if not re.search(r"^jobs:[ \t]*$", workflow, re.MULTILINE):
         if re.search(r"^[^ \t#\r\n]", workflow, re.MULTILINE):
@@ -66,10 +66,10 @@ def _validate_workflow_envelope(workflow: str) -> None:
         (4, "runs-on: ubuntu-latest"), (4, "steps:"),
     ]
     # The job's friendly display name has no bearing on replay semantics.
-    if (len(envelope) != len(required) + 1
-            or envelope[0][0] != 0
+    with_container = [*required[:-1], (4, f"container: {CI_CONTAINER}"), required[-1]]
+    if (not envelope or envelope[0][0] != 0
             or not re.fullmatch(r"name: [^\r\n$]+", envelope[0][1])
-            or envelope[1:] != required):
+            or envelope[1:] not in (required, with_container)):
         raise ValueError("Unreplayable workflow/job configuration: unexpected "
                          "trigger, runner, job, defaults, environment or metadata")
 

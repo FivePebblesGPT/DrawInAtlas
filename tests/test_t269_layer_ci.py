@@ -13,7 +13,7 @@ MAKEFILE = ROOT / "Makefile"
 class T269LayerCiTests(unittest.TestCase):
     def test_workflow_builds_native_before_any_test(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("toolchain: 1.99.1", workflow)
+        self.assertIn("./.github/actions/setup-godot-ci", workflow)
         self.assertIn("make build TOOLCHAIN=system", workflow)
         native = workflow.index("make build TOOLCHAIN=system")
         self.assertNotIn("tools/build_drawing_app.py --in-place", workflow)

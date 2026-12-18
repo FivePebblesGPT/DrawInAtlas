@@ -41,7 +41,7 @@ def fixture() -> dict:
                                    "sha256": "a" * 64},
                         "pack": {"name": "Drawing.pck", "size": 96,
                                  "sha256": "b" * 64}},
-            "engine": "4.8.rc1.official.7c97c2977", "frames": 120,
+            "engine": "4.8.stable.official.6b1d9928d", "frames": 120,
             "runs": rows,
             "summary": {key: {"p50": release.nearest([float(row[key]) for row in rows], 0.5),
                               "p95": release.nearest([float(row[key]) for row in rows], 0.95),

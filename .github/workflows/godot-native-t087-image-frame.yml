@@ -6,17 +6,15 @@ on:
 jobs:
   image-frame-native:
     runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           lfs: true
-      - name: Install pinned Godot 4.8-rc1
-        uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.8.0-rc1
-          use-dotnet: false
-      - name: Install software-display dependencies
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - uses: ./.github/actions/setup-godot-ci
       - name: Build mandatory native extension and import both consumers
         run: |
           set -euo pipefail
@@ -51,7 +49,7 @@ jobs:
           if grep -E 'SCRIPT ERROR:|^ERROR:|T087_ATLAS_FAILED:' /tmp/t087-atlas.log; then exit 1; fi
       - name: Upload software-only diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: t087-xvfb-image-frame-grid
           path: |

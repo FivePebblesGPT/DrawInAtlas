@@ -17,7 +17,7 @@ class T093DiscoveryContracts(unittest.TestCase):
             self.assertIn(expected, fast)
         for expected in ("workflow_dispatch", "make build TOOLCHAIN=system", "xvfb-run",
                          "object_discovery_native.gd", "T093_SCREENSHOTS",
-                         "check_native_t093_log.py", "upload-artifact@v4"):
+                          "check_native_t093_log.py", "upload-artifact@"):
             self.assertIn(expected, native)
 
     def test_portable_root_is_opt_in_and_app_local(self) -> None:

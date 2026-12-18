@@ -26,7 +26,7 @@ from t068_release_gate import NATIVE_LIBRARY, check_launch_log, inspect_distribu
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "tools/benchmarks/t105_release_residency.py"
 RELEASE_GATE = ROOT / "tools/benchmarks/t068_release_gate.py"
-ENGINE_VERSION = "4.8.rc1.official.7c97c2977"
+ENGINE_VERSION = "4.8.stable.official.6b1d9928d"
 LIMITATIONS = (
     "Linux /proc VmRSS/VmHWM of isolated exported Godot process, not detached native worker",
     "OS CPU includes startup and idle --quit-after frames, NOT a 96px Brush gesture",

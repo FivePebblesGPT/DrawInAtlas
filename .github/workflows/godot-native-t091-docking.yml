@@ -6,22 +6,15 @@ on:
 jobs:
   dock-native:
     runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           lfs: true
-      - name: Install pinned Godot 4.8-rc1
-        uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.8.0-rc1
-          use-dotnet: false
-      - name: Install pinned Rust 1.99.1 for required Hokusai GDExtension
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.99.1
-          components: rustfmt
-      - name: Install X11 software-rendered display
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - uses: ./.github/actions/setup-godot-ci
       - name: Build native extension and import both Drawing and Atlas
         run: |
           set -euo pipefail
@@ -54,7 +47,7 @@ jobs:
           python3 tools/check_godot_model_log.py /tmp/t091-atlas.log --marker T257_ATLAS_PASSED
       - name: Upload software framebuffer evidence and original diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: t091-xvfb-floating-docking
           path: |

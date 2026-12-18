@@ -70,7 +70,7 @@ class T120UnifiedOpenContracts(unittest.TestCase):
                      'test_t120_unified_open.py'):
             self.assertIn(term, fast)
         for term in ('res://tests/t120_file_object_native.gd', 'T120_SCREENSHOTS',
-                     'check_native_t120_log.py', 'xvfb-run', 'upload-artifact@v4'):
+                      'check_native_t120_log.py', 'xvfb-run', 'upload-artifact@'):
             self.assertIn(term, native)
         self.assertIn('T120_MODEL_PASSED',
                       (ROOT / 'drawing/tests/t120_unified_open_smoke.gd').read_text())

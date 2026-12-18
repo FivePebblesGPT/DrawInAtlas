@@ -79,9 +79,9 @@ class LinuxNativeExportTests(unittest.TestCase):
             self.assertEqual(command[1:4], ["--headless", "--quit-after", "5"])
             if "--verify-native-extension" in command:
                 self.assertEqual(command[4:], ["--", "--verify-native-extension"])
-                return Completed("Godot Engine v4.8.rc1\nNATIVE_EXTENSION_READY\n")
+                return Completed("Godot Engine v4.8.stable\nNATIVE_EXTENSION_READY\n")
             self.assertEqual(command[4:], [])
-            return Completed("Godot Engine v4.8.rc1\n")
+            return Completed("Godot Engine v4.8.stable\n")
 
         with patch.object(gate.subprocess, "run", side_effect=run) as mocked:
             result = gate.launch_linux(self.output)

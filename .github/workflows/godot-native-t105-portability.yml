@@ -6,16 +6,13 @@ on:
 jobs:
   linux-release:
     runs-on: ubuntu-24.04
+    container: barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           lfs: true
-      - uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.8.0-rc1
-          use-dotnet: false
-          include-templates: true
+      - uses: ./.github/actions/setup-godot-ci
       - name: Portable source and fail-closed report tests
         shell: bash
         run: |
@@ -57,7 +54,7 @@ jobs:
             --verify --output "$RUNNER_TEMP/t105-live-linux.json"
       - name: Preserve Linux diagnostic records, including failing-run logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: t105-linux-export-diagnostics
           path: |
@@ -71,15 +68,15 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           lfs: true
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@v1.13.0
         with:
           arch: x64
-      - uses: chickensoft-games/setup-godot@v2
+      - uses: chickensoft-games/setup-godot@v2.5.0
         with:
-          version: 4.8.0-rc1
+          version: 4.8.0
           use-dotnet: false
           include-templates: true
       - name: Windows MSVC strict-FP and Godot canonical native-ABI parity
@@ -112,7 +109,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve Windows diagnostic records, including failing-run logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: t105-windows-msvc-export-diagnostics
           path: |

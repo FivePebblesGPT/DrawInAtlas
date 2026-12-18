@@ -193,7 +193,9 @@ class ToolchainTests(unittest.TestCase):
         lock = pins()
         for name, version in lock["python_tools"].items():
             wheel = lock["wheels"][name]
-            self.assertIn(f"{name}-{version}-py3-none-manylinux_2_17_x86_64", wheel["url"])
+            filename = wheel["url"].rsplit("/", 1)[-1]
+            self.assertTrue(filename.startswith(f"{name}-{version}-py3-none-"))
+            self.assertIn("manylinux_2_17_x86_64", filename.removesuffix(".whl").rsplit("-", 1)[-1].split("."))
             self.assertEqual(len(wheel["sha256"]), 64)
             int(wheel["sha256"], 16)
 

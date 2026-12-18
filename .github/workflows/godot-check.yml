@@ -7,22 +7,19 @@ on:
 jobs:
   smoke-and-desktop:
     runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           # Godot cannot import LFS pointer text as textures.
           lfs: true
-      - name: Install Godot 4.8-rc1 (standard, non-.NET)
-        uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.8.0-rc1
-          use-dotnet: false
-          include-templates: true
-      - name: Verify the exact Godot release candidate
+      - name: Prepare the upstream Godot CI container
+        uses: ./.github/actions/setup-godot-ci
+      - name: Verify the exact Godot stable release
         shell: bash
         timeout-minutes: 10
         run: |
-          godot --version | grep -Fx '4.8.rc1.official.7c97c2977'
+          godot --version | grep -Fx '4.8.stable.official.6b1d9928d'
           # All runnable consumers require native classes before their first import.
           make test TOOLCHAIN=system
       - name: Enforce explicit types in owned GDScript and skill examples
@@ -1127,7 +1124,7 @@ jobs:
         run: python3 tools/export_godot_ci_evidence.py --output ci-evidence/godot-fast-ci.json
       - name: Upload hosted CI evidence (including red runs)
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: godot-fast-ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: ci-evidence/godot-fast-ci.json
