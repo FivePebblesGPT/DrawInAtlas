@@ -56,11 +56,11 @@ func test_save_during_backlog(base: String) -> void:
 	app._save_file(path)
 	check(FileAccess.file_exists(path) and not app.current_document().is_dirty(),
 		"saved baseline is clean before stroke")
-	var sentinel: String = "external-file-sentinel\n"
+	var sentinel: PackedByteArray = "external-file-sentinel\n".to_utf8_buffer()
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	check(file != null, "external sentinel opens")
 	if file != null:
-		file.store_string(sentinel)
+		file.store_buffer(sentinel)
 		file.close()
 	var before: int = app.current_document().revision
 	release_long_brush(app.canvas)
@@ -69,14 +69,14 @@ func test_save_during_backlog(base: String) -> void:
 	check(app.current_document().revision == before and not app.current_document().is_dirty(),
 		"document is still clean despite pending pixel work")
 	app._save()
-	check(FileAccess.get_file_as_string(path) == sentinel,
+	check(FileAccess.get_file_as_bytes(path) == sentinel,
 		"Save must not overwrite external content with stale pre-commit snapshot")
 	check(app.status.text.contains("Stroke") and app.status.text.contains("Save"),
 		"Save rejection is visible rather than silently ignored")
 	app._ask_save()
 	check(not app.save_dialog.visible, "Save As must not open while Brush work is pending")
 	app._save_file(path)
-	check(FileAccess.get_file_as_string(path) == sentinel,
+	check(FileAccess.get_file_as_bytes(path) == sentinel,
 		"direct FileDialog completion also rejects pre-commit overwrite")
 	# T-124 permits a second captured stroke while the first release drains.
 	app.canvas.brush_width = 7.0
@@ -86,13 +86,13 @@ func test_save_during_backlog(base: String) -> void:
 	check(not app.canvas._deferred_stroke.is_empty(),
 		"second gesture is still awaiting its predecessor")
 	app._save_file(path)
-	check(FileAccess.get_file_as_string(path) == sentinel,
+	check(FileAccess.get_file_as_bytes(path) == sentinel,
 		"queued second gesture also blocks stale Save")
 	check(await await_commit(app.canvas), "both released strokes finish without cancellation")
 	check(app.current_document().revision == before + 2 and app.current_document().is_dirty(),
 		"both chronological Brush edits reach the dirty document")
 	app._save()
-	check(not app.current_document().is_dirty() and FileAccess.get_file_as_string(path) != sentinel,
+	check(not app.current_document().is_dirty() and FileAccess.get_file_as_bytes(path) != sentinel,
 		"Save succeeds normally after Brush completion")
 	var loaded: DrawingResult = DrawingFileIO.open_with_frame(path)
 	var identical: bool = false

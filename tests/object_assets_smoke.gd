@@ -86,6 +86,9 @@ func _run() -> void:
 	var a_id: String = String(created.value)
 	var path_a: String = library.asset_info(a_id)["path"]
 	_check(path_a.begins_with("Objects/") and not path_a.contains(".."), "canonical portable asset path")
+	var revision_bytes: PackedByteArray = FileAccess.get_file_as_bytes(library._absolute(path_a))
+	_check(revision_bytes.slice(0, 8).get_string_from_ascii() == "DIADRAW2" and
+		DrawingFileIO.parse_payload(revision_bytes).ok, "immutable registry revision uses the standalone binary envelope")
 	_check(library.asset_exists(a_id), "immutable published asset file exists")
 	var asset_handle: AtlasObjectAsset = library.asset_handle(a_id)
 	_check(asset_handle.id == a_id and asset_handle.revision == 1 and \
@@ -100,14 +103,14 @@ func _run() -> void:
 	var loaded_symbol: Dictionary = loaded_symbols.objects.values()[0]
 	_check(loaded_symbol["position"] is Vector2 and loaded_symbol["position"] == Vector2(-3.5, 2.75) \
 		and loaded_symbol["tint"] is Color,
-		"portable source preserves typed semantic Vector2 and Color without lossy JSON strings")
+		"registry source preserves typed semantic Vector2 and Color")
 	var semantic: DrawingResult = DrawingFileIO.encode(typed_source)
 	var tampered: Dictionary = (semantic.value as Dictionary).duplicate(true)
 	for record: Dictionary in tampered["document"]["layers"]:
-		if record.has("objects_variant64"):
-			record["objects_sha256"] = "faked-digest"
+		if record["id"] == loaded_symbols.id:
+			record["objects"] = "invalid semantic records"
 	_check(not DrawingFileIO.decode(tampered).ok,
-		"tampered typed semantic payload is rejected before Variant decoding")
+		"typed payload with malformed semantic records is rejected")
 	_check(source.read_pixel(layer, 2, 3).value == 0x00ff7788,
 		"source document stays detached from registered copy")
 	var tr: Transform2D = Transform2D(0.25, Vector2(120, 70))

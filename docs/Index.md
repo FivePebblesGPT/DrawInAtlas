@@ -1,4 +1,10 @@
-**2026-11-27 owner direction — binary-only persistence:** [T-329](Tickets/T-329.md) through [T-333](Tickets/T-333.md) supersede legacy JSON save compatibility and are prioritized before PR #24 finalization. [T-334](Tickets/T-334.md) plans later legacy/unused-code cleanup after persistence and T-150. T-329 and T-332 are Ready; the dependent tickets are Blocked. T-250 remains Manual Review, not approved. On `320eeba`, hosted T-180 passed and fast desktop passed 45/46; T-110 remains red (2/20 failures). No new implementation or migration claimed.
+**2026-12-18 — binary-only `.drawing` files:** [T-329 is Done](Tickets/T-329.md).
+Standalone Drawing and portable and registry-owned Object revisions share the
+binary codec. The old T-110 JSON fixture is superseded by strict binary source
+authorization coverage. All 46 desktop CI checks passed in local replay.
+[T-330](Tickets/T-330.md) (campaign records) is now
+Ready; [T-332](Tickets/T-332.md) (preferences) remains Ready. T-331, T-333 and
+T-334 remain Blocked. T-250 remains Manual Review pending owner approval.
 
 **2026-11-27 PR #24 CI checkpoint:** [Regression fixture reconciliation](Tickets/T-106.md#2026-11-27--pr-24-regression-fixture-reconciliation) addresses the hosted T-120/T-110/T-148 failures on `7c53e17`; T-180 stopped at the same T-148 assertion. Fresh hosted validation is pending; T-106/T-148/T-180 remain In Progress and T-250 remains Manual Review.
 
@@ -650,8 +656,9 @@ Other feature/product tickets remain valid; no unrelated approval is assumed.
 
 | Ticket | Status | Scope / next gate | Hard dependencies |
 | --- | --- | --- | --- |
-| [T-329 · Make standalone and registry-owned Drawing files binary-only](Tickets/T-329.md) | Ready | Retire JSON Drawing codec; replace failing T-110 with binary authorization tests. | [T-310](Tickets/T-310.md), [T-315](Tickets/T-315.md) |
+| [T-330 · Replace sparse Drawing manifests and Atlas generation records with binary](Tickets/T-330.md) | Ready | Binary root/backup, generations, indexes and sparse manifests; preserve atomic recovery. | [T-066](Tickets/T-066.md), [T-329](Tickets/T-329.md) |
 | [T-332 · Replace application preference JSON files with native configuration](Tickets/T-332.md) | Ready | Native dock/preferences/recent colors/Object root persistence. | [T-078](Tickets/T-078.md) |
+| [T-329 · Make standalone and registry-owned Drawing files binary-only](Tickets/T-329.md) | Done | [One binary codec; exact source authorization and campaign Object-font verification](evidence/T-329-2026-12-18-binary-drawing-only.md). | [T-310](Tickets/T-310.md), [T-315](Tickets/T-315.md) |
 | [T-302 · Expose standalone Bucket tool](Tickets/T-302.md) | Done | Shared Bucket toolbar and bounded fill; standalone/Atlas native pointer witnesses and visual inspection passed. | [T-052](Tickets/T-052.md), [T-053](Tickets/T-053.md) |
 | [T-303 · Add raster Shapes tool and contextual options](Tickets/T-303.md) | Done | Shared Rectangle/Ellipse/Polygon, fill/stroke, FG/BG and width; native pointer, history and visual witnesses passed. | [T-052](Tickets/T-052.md), [T-053](Tickets/T-053.md) |
 | [T-304 · Simplify Selection menu, shortcut captions and snapping chrome](Tickets/T-304.md) | Done | Native synchronized Selection mode submenu; duplicate tool commands and Snap chrome removed; distinct accelerator captions, overflow click fix; 59 standalone + 15 hosted checks and actual menu inspection passed. | [T-063](Tickets/T-063.md), [T-090](Tickets/T-090.md) |
@@ -660,7 +667,7 @@ Other feature/product tickets remain valid; no unrelated approval is assumed.
 | [T-307 · Text Options panel, live text preview and menu commands](Tickets/T-307.md) | Done | Shared dock-owned Text Options and menu, detached live glyphs in canonical layer order; exact preview/commit, one-event history, cancellation, portable Save/Open and real native standalone/hosted witnesses. | [T-058](Tickets/T-058.md), [T-063](Tickets/T-063.md) |
 | [T-308 · Restore Object Editor background and standalone asset drag/drop](Tickets/T-308.md) | Done | **2026-11-25:** shared Object checkerboard, native standalone stable-ID linked drag/drop with graph authorization, atomic history and Save/Open; 40/40 standalone + 12/12 hosted; Atlas registry boundary preserved. | [T-062](Tickets/T-062.md), [T-093](Tickets/T-093.md), [T-109](Tickets/T-109.md) |
 | [T-309 · Restore individual hidden panels from Window menu](Tickets/T-309.md) | Done | Individual Window panel recovery with checkmarks, original host ownership, partial persistence and no unwanted peers; removed Float selected dock group. 69 standalone / 20 hosted native checks and visual inspection. | [T-081](Tickets/T-081.md), [T-082](Tickets/T-082.md), [T-225](Tickets/T-225.md) |
-| [T-310 · Versioned binary .drawing document and measured storage optimization](Tickets/T-310.md) | Done | Versioned typed binary standalone codec; legacy reader, bounded sparse RGBA8, exact fonts/objects, atomic save and [307 checks plus measured storage evidence](evidence/T-310-2026-11-25-binary-drawing.md); Atlas format unchanged. | [T-052](Tickets/T-052.md), [T-053](Tickets/T-053.md), [T-066](Tickets/T-066.md), [T-067](Tickets/T-067.md) |
+| [T-310 · Versioned binary .drawing document and measured storage optimization](Tickets/T-310.md) | Done | Versioned typed binary codec; bounded sparse RGBA8, exact fonts/objects, atomic Save and [original storage evidence](evidence/T-310-2026-11-25-binary-drawing.md). T-329 supersedes JSON compatibility. | [T-052](Tickets/T-052.md), [T-053](Tickets/T-053.md), [T-066](Tickets/T-066.md), [T-067](Tickets/T-067.md) |
 | [T-311 · Interactive layer-group disclosure and structural indentation](Tickets/T-311.md) | Done | Native TreeItem hierarchy, pointer/keyboard disclosure, view-only tab state, filtered/paged ancestor context and [47 standalone/11 hosted checks with visual review](evidence/T-311-2026-11-25-layer-disclosure.md). | [T-089](Tickets/T-089.md) |
 | [T-312 · Unify panel icon texture filtering](Tickets/T-312.md) | Done | Shared explicit icon-only nearest sampling across dock/rail/flyout/floating states; [32 standalone/36 hosted checks and before/after visual review](evidence/T-312-2026-11-25-panel-icon-filtering.md). | [T-225](Tickets/T-225.md), [T-254](Tickets/T-254.md) |
 | [T-313 · Publish rasterized text sources atomically into native tile authority](Tickets/T-313.md) | Done | P0 T-148 integration: [immediate native glyph ownership, structural replay, semantic persistence and hosted checks](evidence/T-313-2026-11-25-native-text-source.md). | [T-155](Tickets/T-155.md) |
@@ -753,7 +760,6 @@ T-096 is blocked on T-149 because the pending native source/preview path would i
 
 | Ticket | Status | Scope / next gate | Hard dependencies |
 | --- | --- | --- | --- |
-| [T-330 · Replace sparse Drawing manifests and Atlas generation records with binary](Tickets/T-330.md) | Blocked | Binary root/backup, generations, indexes and sparse manifests; preserve atomic recovery. | [T-066](Tickets/T-066.md), [T-329](Tickets/T-329.md) |
 | [T-331 · Eliminate transitional Object-index JSON persistence](Tickets/T-331.md) | Blocked | Remove or replace transitional sidecar; keep a single authority and portable copies. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md) |
 | [T-333 · Audit and verify binary-only application persistence](Tickets/T-333.md) | Blocked | No-JSON persistence audit and exact-head native/offline/hosted validation before PR finalization. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md), [T-331](Tickets/T-331.md), [T-332](Tickets/T-332.md) |
 | [T-334 · Plan repository-wide legacy and unused code removal](Tickets/T-334.md) | Blocked | Deferred reachability audit and bounded cleanup plan; no deletions yet. | [T-333](Tickets/T-333.md), [T-150](Tickets/T-150.md) |

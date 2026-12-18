@@ -56,9 +56,9 @@ static func _parse_json(data: PackedByteArray) -> Variant:
 	return parser.data if parser.parse(data.get_string_from_utf8()) == OK else null
 
 
-static func _read_json(path: String, limit: int = MAX_INDEX_BYTES) -> Variant:
+static func _read_json(path: String) -> Variant:
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() <= 0 or file.get_length() > limit:
+	if file == null or file.get_length() <= 0 or file.get_length() > MAX_INDEX_BYTES:
 		return null
 	var data: PackedByteArray = file.get_buffer(file.get_length())
 	file.close()
@@ -96,11 +96,15 @@ static func _read_ref(directory: String, record: Variant, prefix: String, limit:
 		return DrawingResult.failure("PATH", "Unsafe generation file reference")
 	var full: String = directory.path_join(path)
 	var file: FileAccess = FileAccess.open(full, FileAccess.READ)
-	if file == null or file.get_length() <= 0 or file.get_length() > limit:
+	if file == null:
 		return DrawingResult.failure("MISSING", "Missing or oversized file: " + path)
-	var content: PackedByteArray = file.get_buffer(file.get_length())
+	var length: int = file.get_length()
+	if length <= 0 or length > limit:
+		file.close()
+		return DrawingResult.failure("MISSING", "Missing or oversized file: " + path)
+	var content: PackedByteArray = file.get_buffer(length)
 	file.close()
-	if _hash(content) != record["sha256"]:
+	if content.size() != length or _hash(content) != record["sha256"]:
 		return DrawingResult.failure("CORRUPT", "Changed file: " + path)
 	return DrawingResult.success(content)
 
@@ -113,6 +117,7 @@ static func _verify_objects(index: Dictionary, directory: String) -> DrawingResu
 	if index.get("schema") != AtlasObjectLibrary.SCHEMA or not index.get("assets") is Array \
 			or not index.get("instances") is Array or index["assets"].size() > MAX_ASSETS:
 		return DrawingResult.failure("OBJECTS", "Malformed Object Asset index")
+	var required_fonts: Dictionary = {}
 	for record: Variant in index["assets"]:
 		if not record is Dictionary or not DrawingDocument.valid_identifier(str(record.get("id", ""))) \
 				or not AtlasObjectLibrary._integer(record.get("revision")) or not _hex(record.get("sha256")):
@@ -123,26 +128,29 @@ static func _verify_objects(index: Dictionary, directory: String) -> DrawingResu
 		var checked: DrawingResult = _read_ref(directory, record, "Objects/", DrawingFileIO.MAX_FILE_BYTES)
 		if not checked.ok:
 			return checked
-	return DrawingResult.success()
+		# Inspect the same bytes whose registry digest was verified. Keep Object
+		# documents and their native tile stores unloaded during this pass.
+		var payload: DrawingResult = DrawingFileIO.parse_payload(checked.value)
+		if not payload.ok:
+			return payload
+		var font_assets: Variant = payload.value.get("font_assets", {})
+		if not font_assets is Dictionary or font_assets.size() > 8:
+			return DrawingResult.failure("FONT", "Invalid Object source font data")
+		for font_id: Variant in font_assets:
+			if not font_id is String or not DrawingDocument.valid_identifier(font_id):
+				return DrawingResult.failure("FONT", "Invalid Object source font identity")
+			required_fonts[font_id] = true
+	return DrawingResult.success(required_fonts)
 
 
-static func _fonts_for_documents(documents: Dictionary, object_index: Dictionary,
+static func _fonts_for_documents(documents: Dictionary, required: Dictionary,
 		directory: String, io: AtlasStoreIO) -> DrawingResult:
-	var required: Dictionary = {}
+	# Include fonts already discovered in the verified Object revision files.
 	for manifest: Dictionary in documents.values():
 		for record: Dictionary in manifest.get("layers", []):
 			var element: Variant = record.get("text_element")
 			if element is Dictionary:
 				required[str(element.get("font_id", ""))] = true
-	# Independent Object source files already bundle fonts; also materialize
-	# their licensed bytes under Fonts/ for the complete portable project.
-	for asset: Dictionary in object_index.get("assets", []):
-		var absolute: String = directory.path_join(asset["path"])
-		var content: Variant = _read_json(absolute, DrawingFileIO.MAX_FILE_BYTES)
-		if not content is Dictionary or not content.get("font_assets", {}) is Dictionary:
-			return DrawingResult.failure("FONT", "Invalid Object source font data")
-		for font_id: String in content["font_assets"]:
-			required[font_id] = true
 	var references: Dictionary = {}
 	if required.is_empty():
 		return DrawingResult.success(references)
@@ -183,6 +191,10 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 	var io: AtlasStoreIO = injection if injection != null else AtlasStoreIO.new()
 	if not _safe(directory, "Drawings/generations") or not _safe(directory, "Objects") or not _safe(directory, "Fonts"):
 		return DrawingResult.failure("PATH", "Unsafe project directory")
+	var objects: Dictionary = library.export_index() if library != null else {"schema": AtlasObjectLibrary.SCHEMA, "assets": [], "instances": []}
+	var valid_objects: DrawingResult = _verify_objects(objects, directory)
+	if not valid_objects.ok:
+		return valid_objects
 	var aligned: DrawingResult = registry.attach_campaign(campaign)
 	if not aligned.ok:
 		return aligned
@@ -250,10 +262,6 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 		live_refs[document.id] = {"document": document, "revision": document.revision, "refs": published}
 	if docs.size() > MAX_DOCUMENTS:
 		return DrawingResult.failure("DOC_LIMIT", "Too many Drawing documents")
-	var objects: Dictionary = library.export_index() if library != null else {"schema": AtlasObjectLibrary.SCHEMA, "assets": [], "instances": []}
-	var valid_objects: DrawingResult = _verify_objects(objects, directory)
-	if not valid_objects.ok:
-		return valid_objects
 	# Carry font resources even when all text documents stayed unloaded/clean.
 	for saved_id: String in docs:
 		if checked_manifests.has(saved_id):
@@ -265,7 +273,7 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 		if not existing is Dictionary:
 			return DrawingResult.failure("MANIFEST", "Invalid saved document metadata")
 		checked_manifests[saved_id] = existing
-	var fonts: DrawingResult = _fonts_for_documents(checked_manifests, objects, directory, io)
+	var fonts: DrawingResult = _fonts_for_documents(checked_manifests, valid_objects.value, directory, io)
 	if not fonts.ok:
 		return fonts
 	# Record physical compressed-blob checksums so startup can validate the

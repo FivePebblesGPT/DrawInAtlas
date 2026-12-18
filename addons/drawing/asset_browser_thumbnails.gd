@@ -65,7 +65,7 @@ func preview(index: DrawingAssetBrowserIndex, entry: Dictionary) -> DrawingResul
 		_order.erase(key)
 		_order.append(key)
 		return DrawingResult.success(_images[key])
-	var opened: DrawingResult = DrawingObjectEditorFile.open(String(entry["path"]))
+	var opened: DrawingResult = DrawingObjectEditorFile.open(String(entry["path"]), String(entry["sha256"]))
 	if not opened.ok:
 		return opened
 	var data: Dictionary = opened.value

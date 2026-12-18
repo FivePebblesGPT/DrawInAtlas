@@ -314,7 +314,7 @@ func open_selected() -> void:
 	if not index.safe_to_open(entry):
 		message.text = "Source missing or changed. Refresh the Objects/ folder; no file or Atlas link was changed."
 		return
-	var fresh: DrawingResult = DrawingObjectEditorFile.open(entry["path"])
+	var fresh: DrawingResult = DrawingObjectEditorFile.open(entry["path"], entry["sha256"])
 	if not fresh.ok or String(fresh.value["source_id"]) != String(entry.get("embedded_id", entry["id"])) or \
 			int(fresh.value["source_revision"]) != int(entry.get("embedded_revision", entry["revision"])):
 		message.text = "Source is missing, altered or unreferenced from this listing. Refresh the folder and select the exact ID again; no Atlas link was changed."

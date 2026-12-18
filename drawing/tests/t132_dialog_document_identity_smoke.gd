@@ -52,17 +52,17 @@ func test_file_dialog(base: String) -> void:
 	seed_document(b, app.current_layer(), 0xff765432)
 	check(a != b and pixel(a) != pixel(b), "two tabs contain independent pixel content")
 	var danger: String = base.path_join("existing.drawing")
-	var sentinel: String = "EXTERNAL FILE MUST NOT BE OVERWRITTEN\n"
+	var sentinel: PackedByteArray = "EXTERNAL FILE MUST NOT BE OVERWRITTEN\n".to_utf8_buffer()
 	var stream: FileAccess = FileAccess.open(danger, FileAccess.WRITE)
 	check(stream != null, "sentinel target is writable")
 	if stream != null:
-		stream.store_string(sentinel)
+		stream.store_buffer(sentinel)
 		stream.close()
 	app._activate(0)
 	app._ask_save()
 	app._activate(1)
 	app.save_dialog.file_selected.emit(danger)
-	check(FileAccess.get_file_as_string(danger) == sentinel,
+	check(FileAccess.get_file_as_bytes(danger) == sentinel,
 		"stale FileDialog cannot overwrite prior document path with another tab")
 	check(String(app.tabs[1]["path"]).is_empty(),
 		"stale selection cannot bind a target path to the wrong tab")
@@ -85,7 +85,7 @@ func test_file_dialog(base: String) -> void:
 	app.save_dialog.canceled.emit()
 	app._activate(1)
 	app.save_dialog.file_selected.emit(danger)
-	check(FileAccess.get_file_as_string(danger) == sentinel,
+	check(FileAccess.get_file_as_bytes(danger) == sentinel,
 		"cancellation invalidates a late FileDialog event")
 	# The selected index may now designate an entirely different document.
 	app._activate(0)
@@ -94,7 +94,7 @@ func test_file_dialog(base: String) -> void:
 	check(app.active_tab == 0 and app.current_document() == b,
 		"closed originating tab is replaced by another at the same index")
 	app.save_dialog.file_selected.emit(danger)
-	check(FileAccess.get_file_as_string(danger) == sentinel,
+	check(FileAccess.get_file_as_bytes(danger) == sentinel,
 		"reused tab index never authorizes saving an unrelated document")
 	# Direct, already-authorized Save is not a file-dialog completion.
 	var direct: String = base.path_join("direct-b.drawing")

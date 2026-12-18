@@ -98,11 +98,19 @@ func _run() -> void:
 		"portable registry reload preserves linked instance binding")
 	var broken: String = outside.path_join("broken.drawing")
 	var handle: FileAccess = FileAccess.open(broken, FileAccess.WRITE)
+	check(handle != null, "create retired JSON input")
 	if handle != null:
-		handle.store_string("not json")
+		var legacy: DrawingDocument = DrawingDocument.new("retired-source", 16)
+		handle.store_string(JSON.stringify({"standalone_schema": "drawing-standalone-v1",
+			"blob_encoding": "base64-rgba8", "document": legacy.export_manifest().value, "blobs": {}}))
 		handle.close()
-	check(not third.import_portable_source(broken).ok and third.asset_ids().size() == 2,
-		"invalid source cannot mutate live registry")
+	var old_source_bytes: PackedByteArray = FileAccess.get_file_as_bytes(broken)
+	var old_index_bytes: PackedByteArray = FileAccess.get_file_as_bytes(third._index_path())
+	check(third.import_portable_source(broken).code == "FORMAT" and third.asset_ids().size() == 2 and
+		not DirAccess.dir_exists_absolute(third.root_path.path_join("retired-source")) and
+		FileAccess.get_file_as_bytes(third._index_path()) == old_index_bytes and
+		FileAccess.get_file_as_bytes(broken) == old_source_bytes,
+		"legacy JSON Import cannot mutate the registry or the original input")
 	check(not third.import_portable_source("relative.drawing").ok,
 		"relative input paths are refused")
 	var missing_id: String = "reserved-object"

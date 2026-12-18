@@ -69,17 +69,15 @@ func run() -> void:
 	original.set_locked("hidden", true)
 	var saved_revision: int = original.revision
 	var base: String = ProjectSettings.globalize_path("user://t315-" + DrawingDocument.new_id())
-	for legacy: bool in [false, true]:
-		var label: String = "legacy" if legacy else "binary"
-		var path: String = base + "-" + label + ".drawing"
-		check(DrawingFileIO.save(original, path, {}, legacy).ok, label + ": file saved")
-		var opened: DrawingResult = DrawingFileIO.open(path)
-		check(opened.ok, label + ": file opened")
-		if opened.ok:
-			exercise(opened.value as DrawingDocument, saved_revision, bytes, label)
-		DirAccess.remove_absolute(path)
+	var path: String = base + ".drawing"
+	check(DrawingFileIO.save(original, path).ok, "binary Drawing saved")
+	var opened: DrawingResult = DrawingFileIO.open(path)
+	check(opened.ok, "binary Drawing opened")
+	if opened.ok:
+		exercise(opened.value as DrawingDocument, saved_revision, bytes, "Drawing")
+	DirAccess.remove_absolute(path)
 	var object_path: String = base + "-object.drawing"
-	check(DrawingObjectEditorFile.save(original, object_path, "Object", Vector2i(-2, 3), Rect2i(-64, 0, 256, 256), 3, true).ok, "legacy registry-compatible Object saved")
+	check(DrawingObjectEditorFile.save(original, object_path, "Object", Vector2i(-2, 3), Rect2i(-64, 0, 256, 256), 3).ok, "binary portable Object saved")
 	var object_open: DrawingResult = DrawingObjectEditorFile.open(object_path)
 	check(object_open.ok, "Object opened")
 	if object_open.ok:
@@ -87,7 +85,7 @@ func run() -> void:
 		check(object_open.value["source_revision"] == 3 and object_open.value["origin"] == Vector2i(-2, 3), "Object metadata intact")
 		exercise(object_doc, saved_revision, bytes, "Object")
 	DirAccess.remove_absolute(object_path)
-	var encoded: DrawingResult = DrawingFileIO.encode(original, true)
+	var encoded: DrawingResult = DrawingFileIO.encode(original)
 	check(encoded.ok, "binary payload prepared")
 	if encoded.ok:
 		var invalid: Dictionary = (encoded.value as Dictionary).duplicate(true)
@@ -118,15 +116,15 @@ func run() -> void:
 		check(not pending._adopt_opened_raster_sources().ok and pending._native_raster_store == retained and pending.revision == saved_revision, "cannot replace live native owner")
 	var empty: DrawingDocument = DrawingDocument.new("empty", STRIDE)
 	empty.create_layer(DrawingLayerNode.RASTER, "Empty", "root", "empty")
-	var empty_open: DrawingResult = DrawingFileIO.decode(DrawingFileIO.encode(empty, true).value)
+	var empty_open: DrawingResult = DrawingFileIO.decode(DrawingFileIO.encode(empty).value)
 	check(empty_open.ok and not (empty_open.value as DrawingDocument).is_dirty(), "empty document loads cleanly")
 	var small: DrawingDocument = DrawingDocument.new("small", 3)
 	small.create_layer(DrawingLayerNode.RASTER, "Small", "root", "small")
 	var tiny: DrawingRasterTile = DrawingRasterTile.new(3)
 	tiny.set_rgba(1, 1, HIDDEN)
 	small._nodes["small"].tiles["-1,0"] = tiny
-	var small_open: DrawingResult = DrawingFileIO.decode(DrawingFileIO.encode(small, true).value)
-	check(small_open.ok and int((small_open.value as DrawingDocument).read_pixel("small", -2, 1).value) == HIDDEN, "historical unsupported stride remains readable")
+	var small_open: DrawingResult = DrawingFileIO.decode(DrawingFileIO.encode(small).value)
+	check(small_open.ok and int((small_open.value as DrawingDocument).read_pixel("small", -2, 1).value) == HIDDEN, "binary model fixture below the native stride floor remains readable")
 	print("T315_NATIVE_FILE_RESULT checks=%d failures=%d" % [checks, failures])
 	if failures == 0:
 		print("T315_NATIVE_FILE_PASSED")

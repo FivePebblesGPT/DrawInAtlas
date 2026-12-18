@@ -18,7 +18,7 @@ static func import_file(index: DrawingAssetBrowserIndex, source_path: String) ->
 	var selected_sha256: String = FileAccess.get_sha256(source)
 	if selected_sha256.is_empty():
 		return DrawingResult.failure("STALE_SOURCE", "Cannot pin incoming Object source bytes")
-	var read: DrawingResult = DrawingObjectEditorFile.open(source)
+	var read: DrawingResult = DrawingObjectEditorFile.open(source, selected_sha256)
 	if not read.ok:
 		return read
 	if not (read.value["document"] as DrawingDocument).linked_records().is_empty():
@@ -79,7 +79,7 @@ static func export_file(index: DrawingAssetBrowserIndex, entry: Dictionary,
 		destination_path: String) -> DrawingResult:
 	if index == null or not index.safe_to_open(entry):
 		return DrawingResult.failure("STALE_SOURCE", "Refresh before exporting a changed Object source")
-	var read: DrawingResult = DrawingObjectEditorFile.open(String(entry["path"]))
+	var read: DrawingResult = DrawingObjectEditorFile.open(String(entry["path"]), String(entry["sha256"]))
 	if not read.ok:
 		return read
 	if not (read.value["document"] as DrawingDocument).linked_records().is_empty():
@@ -127,8 +127,6 @@ static func _copy_to_new_file(source: String, target: String,
 	if bytes.size() != length:
 		return DrawingResult.failure("STALE_SOURCE", "Source was truncated while copying")
 	# Validate the captured envelope before publishing the byte-for-byte copy.
-	# Legacy JSON still requires exact UTF-8; binary payloads use their own
-	# version, bounds and digest checks rather than a text conversion.
 	var envelope: DrawingResult = DrawingFileIO.parse_payload(bytes)
 	if not envelope.ok:
 		return envelope

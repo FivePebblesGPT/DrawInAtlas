@@ -248,6 +248,10 @@ func _portable_assets_and_fonts() -> void:
 	var source: DrawingDocument = DrawingDocument.new("object-source", 16)
 	var source_layer: String = String(source.create_layer(DrawingLayerNode.RASTER, "Object ink").value)
 	_check(_paint(source, source_layer, 2, 5, PackedByteArray([200, 100, 50, 255])), "authored Object source independent of Atlas")
+	var object_label: DrawingTextElement = DrawingTextElement.new()
+	object_label.font_id = "lato-italic-v1"
+	object_label.content = "Tour de guet"
+	_check(source.commit_text("", object_label, source.revision).ok, "editable Object uses its own font")
 	var objects: AtlasObjectLibrary = AtlasObjectLibrary.new(path_a)
 	var asset: DrawingResult = objects.create_asset(source, "Shared tower")
 	_check(asset.ok, "publish portable Object Asset " + asset.message)
@@ -259,12 +263,15 @@ func _portable_assets_and_fonts() -> void:
 	var another: DrawingResult = objects.place(String(asset.value), "world", "ground", "D0",
 		Transform2D(0.0, Vector2(24.0, -16.0)))
 	_check(another.ok, "second linked instance references same source on D0")
+	_reject_retired_object_revision(campaign, registry, objects, path_a, asset.value, d1)
 	var encoded: DrawingResult = AtlasCampaignBundle.save(campaign, registry, objects, path_a)
 	_check(encoded.ok, "store text, raster, Objects and fonts in one generation: " + encoded.message)
 	if not encoded.ok:
 		return
 	_check(FileAccess.file_exists(original.path_join("Fonts/OFL-1.1.txt")), "font license copied to portable folder")
 	_check(FileAccess.file_exists(original.path_join("Fonts/lato-regular-v1.ttf")), "font bytes copied to portable folder")
+	_check(FileAccess.file_exists(original.path_join("Fonts/lato-italic-v1.ttf")),
+		"font referenced only by a binary Object is copied to the portable folder")
 	var destination: String = folder.path_join("renamed-project")
 	_check(_copy_tree(original, destination), "copy complete portable bundle to differently named directory")
 	var moved: AtlasStoreResult = AtlasCampaignBundle.load(destination.path_join("Atlas.scn"))
@@ -290,10 +297,33 @@ func _portable_assets_and_fonts() -> void:
 		_check(AtlasCampaignBundle.load(destination.path_join("Atlas.scn")).error == OK,
 			"reopened second-generation project still validates bundled font and Object source")
 	# An incomplete copy with no font is detected; never silently choose a system fallback.
-	_check(DirAccess.remove_absolute(destination.path_join("Fonts/lato-regular-v1.ttf")) == OK,
-		"simulate incomplete font copy")
+	_check(DirAccess.remove_absolute(destination.path_join("Fonts/lato-italic-v1.ttf")) == OK,
+		"simulate incomplete Object-only font copy")
 	_check(AtlasCampaignBundle.load(destination.path_join("Atlas.scn")).error != OK,
 		"incomplete portable bundle rejects missing font data")
+
+
+func _reject_retired_object_revision(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
+		library: AtlasObjectLibrary, campaign_path: String, asset_id: String,
+		dirty: DrawingDocument) -> void:
+	var record: Dictionary = library._assets[asset_id]
+	var source_path: String = library._absolute(record["path"])
+	var original: PackedByteArray = FileAccess.get_file_as_bytes(source_path)
+	var original_hash: String = record["sha256"]
+	var retired: DrawingDocument = DrawingDocument.new("retired-source", 16)
+	var json_bytes: PackedByteArray = JSON.stringify({"standalone_schema": "drawing-standalone-v1",
+		"blob_encoding": "base64-rgba8", "document": retired.export_manifest().value,
+		"blobs": {}}).to_utf8_buffer()
+	var io: FaultIO = FaultIO.new()
+	_check(io.write_bytes(source_path, json_bytes) == OK, "substitute a digest-matching retired Object revision")
+	record["sha256"] = FileAccess.get_sha256(source_path)
+	var save_io: FaultIO = FaultIO.new()
+	var refused: DrawingResult = AtlasCampaignBundle.save(campaign, registry, library, campaign_path, save_io)
+	_check(refused.code == "FORMAT" and save_io.file_writes == 0 and save_io.renames == 0 and
+		dirty.is_dirty() and FileAccess.get_file_as_bytes(source_path) == json_bytes,
+		"campaign Save rejects a retired Object before staging files or marking savepoints")
+	_check(io.write_bytes(source_path, original) == OK, "restore valid immutable revision")
+	record["sha256"] = original_hash
 
 
 func _corruption_and_precision() -> void:

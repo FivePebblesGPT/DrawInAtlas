@@ -812,7 +812,7 @@ func _stage_asset(source: DrawingDocument, asset_id: String,
 	var absolute: String = _absolute(relative)
 	if FileAccess.file_exists(absolute):
 		return DrawingResult.failure("COLLISION", "Immutable object revision exists")
-	var written: DrawingResult = DrawingFileIO.save(source, absolute, {}, true)
+	var written: DrawingResult = DrawingFileIO.save(source, absolute)
 	if not written.ok:
 		return written
 	return DrawingResult.success({"id": asset_id, "name": label,
@@ -885,7 +885,7 @@ func import_portable_source(source_path: String) -> DrawingResult:
 	var before: String = FileAccess.get_sha256(source)
 	if before.is_empty():
 		return DrawingResult.failure("IMPORT_PATH", "Cannot read portable source bytes")
-	var opened: DrawingResult = DrawingObjectEditorFile.open(source)
+	var opened: DrawingResult = DrawingObjectEditorFile.open(source, before)
 	if not opened.ok:
 		return opened
 	var info: Dictionary = opened.value
@@ -968,7 +968,8 @@ func _published_document(asset_id: String) -> DrawingResult:
 		_cache.erase(asset_id)
 		return DrawingResult.failure("MISSING_SOURCE", "Object source file missing or replaced")
 	if not _cache.has(asset_id):
-		var opened: DrawingResult = DrawingFileIO.open(_absolute(_assets[asset_id]["path"]))
+		var record: Dictionary = _assets[asset_id]
+		var opened: DrawingResult = DrawingFileIO.open(_absolute(record["path"]), record["sha256"])
 		if not opened.ok:
 			return opened
 		if not (opened.value as DrawingDocument).linked_records().is_empty():

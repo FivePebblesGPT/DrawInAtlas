@@ -491,7 +491,7 @@ func _refresh_asset_browser() -> void:
 			warnings.append("Skipped unavailable published source: " + source_id)
 			continue
 		var path: String = library._absolute(String(item["path"]))
-		var embedded: DrawingResult = DrawingObjectEditorFile.inspect_metadata(path)
+		var embedded: DrawingResult = DrawingObjectEditorFile.inspect_metadata(path, item["sha256"])
 		if not embedded.ok:
 			warnings.append("Skipped unreadable published source: " + source_id)
 			continue
@@ -523,7 +523,7 @@ func _valid_browser_source(token: Dictionary) -> bool:
 		return false
 	if not asset_browser_panel.index.safe_to_open(token) or not library.asset_exists(source_id):
 		return false
-	var on_disk: DrawingResult = DrawingObjectEditorFile.open(String(token["path"]))
+	var on_disk: DrawingResult = DrawingObjectEditorFile.open(String(token["path"]), String(token["sha256"]))
 	return on_disk.ok and String(on_disk.value["source_id"]) == String(token.get("embedded_id", "")) and \
 		int(on_disk.value["source_revision"]) == int(token.get("embedded_revision", -1))
 

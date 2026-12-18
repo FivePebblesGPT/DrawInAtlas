@@ -1,7 +1,8 @@
-# Standalone Drawing file format (T-310)
+# Binary `.drawing` file format (T-310, T-329)
 
-The default writer is binary. The format-neutral `drawing-document-v1`
-manifest remains the shared authority; there is no second raster owner.
+Standalone drawings, portable Object sources and Atlas registry-owned
+immutable Object revisions share one binary codec. The format-neutral
+`drawing-document-v1` manifest remains the shared authority.
 `DrawingDocument.export_manifest()` checks the native save projection before
 `DrawingFileIO` reads its canonical tiles, checks their SHA-256 fingerprints,
 and acknowledges durable references through `mark_published()` after the
@@ -51,32 +52,26 @@ change requires a new envelope version and reader.
   nesting is limited to 64 levels after Variant decode. The Godot marshaler
   is used without permission to deserialize Objects; the digest is an
   integrity check, not authentication or a sandbox for untrusted files.
-- Version, compression, exact lengths and stored checksum must agree;
-  a binary header never falls through to the JSON parser on failure.
+- Magic, version, compression, exact lengths and stored checksum must agree.
   The decompressed length and consumption of exactly one Variant are checked.
   Every referenced tile is validated eagerly, including distant tiles and
   deduplicated references. Font bytes and license are checked against the
   known bundled font identity. Unknown schema, invalid tree, missing blobs,
   corrupted bytes or invalid frame reject without publishing a document.
-- `drawing-standalone-v1` JSON/base64 files remain readable with the same
-  canonical record rules, now also subject to the common expanded-raster
-  budget. No migration on read, no bulk rewrite, and no mandatory conversion.
-  Explicit Save writes binary; older app versions cannot read new binary
-  files. Retain originals when exchanging with older versions. Historically
-  valid unusually large deduplicated files above the new expansion budget
-  fail explicitly rather than risking uncontrolled eager materialization.
+- The retired `drawing-standalone-v1` JSON/base64 format is unsupported.
+  Open and Import reject it without rewriting it or publishing a document
+  or Object source. There is no migration or fallback.
 - The browser, linked source loader and portable transfers parse the same
   captured bytes whose digest is authorized. A linked graph charges the
   maximum of stored, decoded and referenced raster bytes per unique source
   against its existing 128 MiB total admission budget. The graph depth,
   visit and authorization rules are unchanged.
-- The T-066 Atlas campaign generation, sparse multi-file layout and immutable
-  registry-owned Object revision encoding remain unchanged: the registry
-  explicitly selects the legacy writer. Portable Object exports may use the
-  new binary format. The in-memory `DrawingFileIO.encode()` default remains
-  legacy for existing consumers; `encode(document, true)` provides typed
-  payloads. T-148/T-149 native publication and persistence consolidation
-  retain their existing gates.
+- `DrawingFileIO.encode(document)` produces the same typed payload used by
+  the on-disk writer. This format is independent of the T-066 campaign
+  root, generation indexes and sparse detail manifests. Campaign generation
+  verification parses the digest-verified Object envelopes and gathers
+  their font identities without opening their raster documents. T-330
+  tracks the campaign record formats.
 - Save uses a same-directory `.pending-<id>` file and rename. Validation or
   write/rename failure leaves the old file and dirty state unchanged;
   failed staging is cleaned up. Open never rewrites the source. This is not
@@ -87,11 +82,10 @@ change requires a new envelope version and reader.
 
 See [T-310 measurements and validation](evidence/T-310-2026-11-25-binary-drawing.md).
 
-**T-315 native source initialization:** Native-supported portable Open now
+**T-315 native source initialization:** Native-supported `.drawing` Open
 adopts all validated referenced RGBA8 tiles into a provisional Rust store at
 the saved revision before returning the document. This does not change the
-format, dirty state or history; failed initialization rejects Open. Both
-binary and legacy Object-source files use this boundary. Sparse Atlas logical
+format, dirty state or history; failed initialization rejects Open. Sparse Atlas logical
 manifests remain lazy. The existing expanded-raster cap bounds the additional
 native copy, not total process RSS. T-310 timings above predate this change;
 see [T-315 evidence](evidence/T-315-2026-11-25-native-file-sources.md).

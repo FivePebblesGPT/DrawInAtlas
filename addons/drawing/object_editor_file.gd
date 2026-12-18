@@ -26,7 +26,7 @@ static func _number_valid(value: Variant, nonnegative: bool) -> bool:
 
 
 static func save(document: DrawingDocument, path: String, name: String,
-		origin: Vector2i, bounds: Rect2i, version: int, legacy: bool = false) -> DrawingResult:
+		origin: Vector2i, bounds: Rect2i, version: int) -> DrawingResult:
 	if document == null or name.strip_edges().is_empty() or name.length() > 128 or \
 			"\n" in name or "\r" in name or \
 			version < 1 or not _frame_valid([origin.x, origin.y],
@@ -35,7 +35,7 @@ static func save(document: DrawingDocument, path: String, name: String,
 	var metadata: Dictionary = {"schema": SCHEMA, "source_id": document.id,
 		"name": name, "revision": version, "origin": [origin.x, origin.y],
 		"bounds": [bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y]}
-	return DrawingFileIO.save(document, path, {"object_source": metadata}, legacy)
+	return DrawingFileIO.save(document, path, {"object_source": metadata})
 
 
 ## Inspect the outer source identity/frame for an already SHA-verified Atlas
@@ -43,13 +43,11 @@ static func save(document: DrawingDocument, path: String, name: String,
 ## Binary envelopes are bounded and unpacked before inspecting their metadata. This is NOT an
 ## authorization to edit, preview, import or place an Object: those paths must
 ## continue to use open(), which validates every referenced tile.
-static func inspect_metadata(path: String) -> DrawingResult:
-	var envelope: DrawingResult = DrawingFileIO.read_payload(path)
+static func inspect_metadata(path: String, expected_sha256: String = "") -> DrawingResult:
+	var envelope: DrawingResult = DrawingFileIO.read_payload(path, expected_sha256)
 	if not envelope.ok:
 		return envelope
 	var parsed: Dictionary = envelope.value
-	if not DrawingFileIO.is_supported_payload(parsed):
-		return DrawingResult.failure("SCHEMA", "Unsupported standalone Drawing file")
 	var manifest: Variant = parsed.get("document")
 	if not manifest is Dictionary or not manifest.get("id") is String or \
 			not DrawingDocument.valid_identifier(String(manifest["id"])) or \
@@ -81,9 +79,9 @@ static func _read_metadata(meta: Variant, document_id: String, path: String) -> 
 		"bounds": Rect2i(int(bounds[0]), int(bounds[1]), int(bounds[2]), int(bounds[3]))})
 
 
-static func open(path: String) -> DrawingResult:
+static func open(path: String, expected_sha256: String = "") -> DrawingResult:
 	# Pixels and identity must be validated from the same bounded envelope.
-	var envelope: DrawingResult = DrawingFileIO.read_payload(path)
+	var envelope: DrawingResult = DrawingFileIO.read_payload(path, expected_sha256)
 	if not envelope.ok:
 		return envelope
 	return decode_payload(envelope.value, path)

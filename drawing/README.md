@@ -206,10 +206,10 @@ input, not a physical Windows/Linux owner acceptance run.
 
 ## File format and boundaries
 
-Standalone `.drawing` Save now writes the versioned `DIADRAW2` binary
+Standalone and Object `.drawing` saves use the versioned `DIADRAW2` binary
 file with typed metadata, sparse deduplicated straight RGBA8, Zstandard
-compression and exact SHA-256 checks. Existing `drawing-standalone-v1`
-JSON/base64 files remain readable; explicit Save converts them to binary.
+compression and exact SHA-256 checks. Open and Import reject legacy
+`drawing-standalone-v1` JSON/base64 files without migrating them.
 The file preserves stable IDs, signed tile coordinates, hidden RGB, editable
 text and licensed font bytes, source metadata and the image frame. Load
 validates every referenced blob; missing/corrupt chunks fail closed.
@@ -218,10 +218,8 @@ and 128 MiB expanded raster data. Writes use a same-directory pending file
 then rename, preserving dirty state on failure. See the [format specification
 and benchmark](../docs/DRAWING_FILE_FORMAT.md) for compatibility and limits.
 
-This is a **standalone-specific** format, not the planned Atlas campaign
-multi-file sparse manifest/chunk root, generational atomic publication,
-retention, backup, migration or recovery from T-066. It is not yet a complete
-production drawing editor: the compact T-063 layout does not implement
+This single-file format is separate from the Atlas campaign's multi-file
+sparse storage and generation recovery (T-066). The compact T-063 layout does not implement
 all approved tools/advanced options, while physical owner UX acceptance and hardware performance
 remain separately gated. T-058 now supplies standalone editable text and explicit rasterization. T-059 and T-056 still own hands-on owner UX acceptance.
 

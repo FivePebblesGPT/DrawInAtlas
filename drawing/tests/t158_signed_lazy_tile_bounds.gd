@@ -113,7 +113,7 @@ func run() -> void:
 		var corrupt: Dictionary = (encoded.value as Dictionary).duplicate(true)
 		for record: Dictionary in (corrupt["document"] as Dictionary)["layers"]:
 			if record["id"] == lazy:
-				(record["chunks"] as Array)[0]["coord"] = [str(limit + 1), str(-limit)]
+				(record["chunks"] as Array)[0]["coord"] = [limit + 1, -limit]
 		var bad_file: DrawingResult = DrawingFileIO.decode(corrupt)
 		check(not bad_file.ok and bad_file.code == "COORD_RANGE",
 			"portable .drawing decode rejects unsafe source metadata")

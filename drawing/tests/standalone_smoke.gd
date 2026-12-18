@@ -115,7 +115,7 @@ func _run() -> void:
 	var blobs: Dictionary = damaged["blobs"]
 	if not blobs.is_empty():
 		var key: String = String(blobs.keys()[0])
-		blobs[key] = "AAAA"
+		blobs[key] = PackedByteArray([0])
 		var failed: DrawingResult = DrawingFileIO.decode(damaged)
 		check(not failed.ok and failed.code == "CORRUPT_TILE", "corrupted pixel blobs rejected")
 	var saved_id: String = reopened.id

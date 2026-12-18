@@ -35,7 +35,7 @@ func _run() -> void:
 	_check(encoded.ok, "Portable codec encodes from imported FontFile resource")
 	if encoded.ok:
 		var asset: Dictionary = encoded.value["font_assets"]["lato-regular-v1"]
-		_check(Marshalls.base64_to_raw(asset["bytes64"]) == resource.get_data(),
+		_check(asset["bytes"] == resource.get_data(),
 			"Embedded file carries unchanged exact original font bytes")
 		_check(asset["license"] == FileAccess.get_file_as_string(license),
 			"Saved file carries complete OFL redistribution license")

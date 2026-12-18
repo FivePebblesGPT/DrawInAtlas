@@ -93,9 +93,9 @@ func _exact(before: DrawingDocument, after: DrawingDocument) -> bool:
 	return not after.is_dirty()
 
 
-func _benchmark(kind: String, legacy: bool, path: String) -> void:
+func _benchmark(kind: String, path: String) -> void:
 	var doc: DrawingDocument = _fixture(kind)
-	# Equal warm source projections, independent processes per fixture/codec.
+	# Measure warm source projections in an independent process per fixture.
 	for record: Dictionary in doc.export_manifest().value["layers"]:
 		for chunk: Dictionary in record["chunks"]:
 			var coord: Array = chunk["coord"]
@@ -105,7 +105,7 @@ func _benchmark(kind: String, legacy: bool, path: String) -> void:
 	var length: int = 0
 	for trial: int in range(5):
 		var start: int = Time.get_ticks_usec()
-		var saved: DrawingResult = DrawingFileIO.save(doc, path, {"image_frame": DrawingImageFrame.encode(FRAME)}, legacy)
+		var saved: DrawingResult = DrawingFileIO.save(doc, path, {"image_frame": DrawingImageFrame.encode(FRAME)})
 		save_us.append(Time.get_ticks_usec() - start)
 		check(saved.ok, "benchmark save " + saved.message)
 		if not saved.ok:
@@ -119,8 +119,8 @@ func _benchmark(kind: String, legacy: bool, path: String) -> void:
 		check(loaded.ok and loaded.value["image_frame"] == FRAME and _exact(doc, loaded.value["document"]), "benchmark exact open")
 	save_us.sort()
 	open_us.sort()
-	print("T310_BENCH %s %s bytes=%d save_median_us=%d open_median_us=%d save_samples=%s open_samples=%s" % [
-		kind, "legacy" if legacy else "binary", length, save_us[2], open_us[2], str(save_us), str(open_us)])
+	print("T310_BENCH %s binary bytes=%d save_median_us=%d open_median_us=%d save_samples=%s open_samples=%s" % [
+		kind, length, save_us[2], open_us[2], str(save_us), str(open_us)])
 
 
 func _envelope(raw: PackedByteArray) -> PackedByteArray:
@@ -214,7 +214,7 @@ func _test(path: String) -> void:
 	var dedup_hash: String = DrawingRasterTile.digest_rgba8(dedup_bytes, 16)
 	var loader: Callable = func(_ref: String) -> Variant: return dedup_bytes
 	check(dedup_doc.register_lazy_chunk(dedup_layer, -1, 0, dedup_hash, dedup_hash, loader).ok and dedup_doc.register_lazy_chunk(dedup_layer, 1, 0, dedup_hash, dedup_hash, loader).ok, "prepare duplicate tile references")
-	var dedup_payload: DrawingResult = DrawingFileIO.encode(dedup_doc, true)
+	var dedup_payload: DrawingResult = DrawingFileIO.encode(dedup_doc)
 	check(dedup_payload.ok and dedup_payload.value["blobs"].size() == 1 and DrawingFileIO.expanded_raster_bytes(dedup_payload.value).value == 2048, "deduplicated raw payload still charges both raster copies")
 	var dedup_open: DrawingResult = DrawingFileIO.decode(dedup_payload.value)
 	check(dedup_open.ok and dedup_open.value.read_pixel(dedup_layer, -16, 0).value == 0x00332211 and dedup_open.value.read_pixel(dedup_layer, 16, 0).value == 0x00332211, "deduplicated source preserves hidden RGB at both positions")
@@ -226,12 +226,17 @@ func _test(path: String) -> void:
 		check(DrawingFileIO.read_payload(large_path).code == "FILE_LIMIT", "oversize file rejected before reading bytes")
 	DirAccess.remove_absolute(large_path)
 	var legacy_path: String = path + ".legacy.drawing"
-	check(DrawingFileIO.save(doc, legacy_path, {"image_frame": DrawingImageFrame.encode(FRAME)}, true).ok, "write old JSON format")
-	check(FileAccess.get_file_as_bytes(legacy_path)[0] == 123, "legacy format stays JSON")
-	var legacy_open: DrawingResult = DrawingFileIO.open_with_frame(legacy_path)
-	check(legacy_open.ok and _exact(doc, legacy_open.value["document"]) and legacy_open.value["image_frame"] == FRAME, "legacy exact backward-compatible open")
-	if legacy_open.ok:
-		check(DrawingFileIO.save(legacy_open.value["document"], legacy_path).ok and FileAccess.get_file_as_bytes(legacy_path).slice(0, 8).get_string_from_ascii() == "DIADRAW2", "existing legacy file converts only on explicit Save")
+	var empty_legacy: DrawingDocument = DrawingDocument.new("retired-document", 16)
+	var legacy: Dictionary = {"standalone_schema": "drawing-standalone-v1",
+		"blob_encoding": "base64-rgba8", "document": empty_legacy.export_manifest().value, "blobs": {}}
+	var legacy_bytes: PackedByteArray = JSON.stringify(legacy).to_utf8_buffer()
+	check(_write(legacy_path, legacy_bytes), "place unsupported JSON fixture")
+	check(DrawingFileIO.open_with_frame(legacy_path).code == "FORMAT" and
+		DrawingFileIO.open(legacy_path).code == "FORMAT", "both Open paths reject JSON explicitly")
+	check(DrawingFileIO.decode(legacy).code == "SCHEMA" and DrawingFileIO.pack_binary(legacy).code == "SCHEMA",
+		"in-memory codec rejects retired payload schema")
+	check(FileAccess.get_file_as_bytes(legacy_path) == legacy_bytes and not doc.is_dirty() and
+		FileAccess.get_file_as_bytes(path) == original, "rejected Open leaves on-disk files and savepoint intact")
 	check(doc.set_visibility("group-0", true).ok and doc.is_dirty(), "make dirty before failing Save")
 	check(not DrawingFileIO.save(doc, path, {"image_frame": {}}).ok and doc.is_dirty() and FileAccess.get_file_as_bytes(path) == original, "invalid metadata leaves previous file and dirty state intact")
 	var directory: String = path + ".directory"
@@ -276,8 +281,10 @@ func _run() -> void:
 		return
 	var path: String = OS.get_cache_dir().path_join("t310-" + DrawingDocument.new_id() + ".drawing")
 	var args: PackedStringArray = OS.get_cmdline_user_args()
-	if args.size() == 2 and args[0] in ["sparse", "dense", "layers"] and args[1] in ["legacy", "binary"]:
-		_benchmark(args[0], args[1] == "legacy", path)
+	if args.size() == 1 and args[0] in ["sparse", "dense", "layers"]:
+		_benchmark(args[0], path)
+	elif not args.is_empty():
+		check(false, "expected benchmark fixture: sparse, dense, or layers")
 	else:
 		_test(path)
 	DirAccess.remove_absolute(path)

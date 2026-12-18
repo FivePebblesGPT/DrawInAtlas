@@ -219,7 +219,7 @@ test-panel-icons: import-drawing import-atlas
 	    --path . --script res://tests/t312_atlas_panel_icons_native.gd 2>&1 | tee "$$log"; \
 	  "$(PYTHON)" tools/check_godot_model_log.py "$$log" --marker T312_ATLAS_PASSED
 
-# T-310: binary standalone persistence; required by the ordinary fast CI test.
+# T-310/T-329: binary standalone persistence and portable source authorization.
 test-binary-drawing: import-drawing
 	@$(MAKE) verify-binary-drawing
 
@@ -228,6 +228,10 @@ verify-binary-drawing:
 	  timeout 120s $(WITH_TOOL) godot --headless --audio-driver Dummy --path drawing \
 	    --script res://tests/t310_binary_drawing.gd 2>&1 | tee "$$log"; \
 	  "$(PYTHON)" tools/check_godot_model_log.py "$$log" --marker T310_BINARY_PASSED
+	@set -euo pipefail; log=$$(mktemp); trap 'rm -f "$$log"' EXIT; \
+	  timeout 120s $(WITH_TOOL) godot --headless --audio-driver Dummy --path drawing \
+	    --script res://tests/t110_binary_source_authorization_smoke.gd 2>&1 | tee "$$log"; \
+	  "$(PYTHON)" tools/check_godot_model_log.py "$$log" --marker T110_BINARY_PASSED
 
 # T-313: canonical source adoption at semantic text rasterization.
 test-native-text-source: import-drawing import-atlas

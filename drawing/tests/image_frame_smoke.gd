@@ -74,21 +74,19 @@ func run() -> void:
 			"unclipped opaque off-frame art survives ordinary reopen")
 		check(restored.id == doc.id and restored.revision == doc.revision,
 			"frame metadata cannot replace document identity/revision")
-	var legacy: DrawingResult = DrawingFileIO.encode(doc)
-	check(legacy.ok and not (legacy.value as Dictionary).has("image_frame"),
-		"legacy byte format has no view guide")
-	var legacy_frame: Rect2i = DrawingImageFrame.infer_legacy(doc)
-	check(legacy_frame.has_point(Vector2i(-900, -800)) and
-		legacy_frame.has_point(Vector2i(840, 700)),
-		"legacy guide conservatively encloses signed sparse content")
-	var legacy_path: String = ProjectSettings.globalize_path("user://t087-legacy.drawing")
-	var file: FileAccess = FileAccess.open(legacy_path, FileAccess.WRITE)
-	file.store_string(JSON.stringify(legacy.value))
-	file.close()
-	var read_legacy: DrawingResult = DrawingFileIO.open_with_frame(legacy_path)
-	check(read_legacy.ok and (read_legacy.value as Dictionary)["image_frame"] == legacy_frame,
-		"old ordinary file opens with inferred guide without migration")
-	var malformed: Dictionary = (legacy.value as Dictionary).duplicate(true)
+	var unframed: DrawingResult = DrawingFileIO.encode(doc)
+	check(unframed.ok and not (unframed.value as Dictionary).has("image_frame"),
+		"the typed document payload has no implicit view guide")
+	var inferred_frame: Rect2i = DrawingImageFrame.infer_legacy(doc)
+	check(inferred_frame.has_point(Vector2i(-900, -800)) and
+		inferred_frame.has_point(Vector2i(840, 700)),
+		"inferred guide conservatively encloses signed sparse content")
+	var unframed_path: String = ProjectSettings.globalize_path("user://t087-unframed.drawing")
+	check(DrawingFileIO.save(doc, unframed_path).ok, "save binary file without a frame")
+	var read_unframed: DrawingResult = DrawingFileIO.open_with_frame(unframed_path)
+	check(read_unframed.ok and (read_unframed.value as Dictionary)["image_frame"] == inferred_frame,
+		"ordinary binary file opens with inferred guide")
+	var malformed: Dictionary = (unframed.value as Dictionary).duplicate(true)
 	malformed["image_frame"] = {"origin": ["0", "0"], "size": [-4, 4]}
 	check(not DrawingFileIO.decode(malformed).ok,
 		"bad optional guide is not silently ignored on ordinary load")
@@ -99,7 +97,7 @@ func run() -> void:
 	var object_path: String = ProjectSettings.globalize_path("user://t087-object.drawing")
 	check(DrawingFileIO.save(doc, object_path, {"object_source": {"name": "test"}}).ok,
 		"Object Asset portable metadata continues to save independently")
-	check(DrawingFileIO.open(object_path).ok, "legacy document-only open API preserved")
+	check(DrawingFileIO.open(object_path).ok, "document-only Open supports Object files")
 
 	# Independent session oracle: clipping restricts a *gesture*, not persisted
 	# source storage, selection semantics or render/save/export boundaries.
@@ -352,7 +350,7 @@ func run() -> void:
 		"camera change aborts unpublished marquee without selection/history")
 	workspace.queue_free()
 	DirAccess.remove_absolute(path)
-	DirAccess.remove_absolute(legacy_path)
+	DirAccess.remove_absolute(unframed_path)
 	DirAccess.remove_absolute(object_path)
 	print("T087_MODEL: %d checks; %d failed" % [checks, failures])
 	if failures == 0:

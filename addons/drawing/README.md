@@ -145,9 +145,10 @@ scenes, autoloads, plugins or root `project.godot` are staged. See
 `DrawingFileIO` wraps the exact logical manifest and canonical per-tile bytes in
 versioned binary `.drawing` single-file documents (`DIADRAW2`, typed metadata,
 raw deduplicated RGBA8, bounded Zstandard compression). It validates SHA-256,
-exact hidden RGB and stable IDs. Legacy `drawing-standalone-v1` JSON/base64
-remains readable; explicit Save writes binary. The T-066 Atlas campaign and
-registry-owned revision encoding remain separate. See [file format and
+exact hidden RGB and stable IDs. Portable and Atlas registry-owned Object
+revisions use the same binary codec. Legacy JSON/base64 `.drawing` files
+are rejected without migration. The T-066 sparse campaign format is
+separate. See [file format and
 limits](../../docs/DRAWING_FILE_FORMAT.md).
 `tools/build_drawing_app.py` stages these canonical package files byte-for-byte
 into an independently runnable project. The untracked `drawing/addons/` staging
