@@ -1,11 +1,13 @@
 class_name AtlasCampaignBundle
 extends RefCounted
-## T-066: one authoritative atomic JSON root per campaign. Immutable generations
+## T-066/T-330: one authoritative binary root per campaign. Immutable generations
 ## contain the existing validated metadata scene and sparse Drawing manifests.
 ## No cross-file rename is treated as an atomic transaction.
 
-const ROOT_SCHEMA: String = "atlas-campaign-root-v1"
-const GENERATION_SCHEMA: String = "atlas-campaign-generation-v1"
+const ROOT_SCHEMA: String = "atlas-campaign-root-v2"
+const GENERATION_SCHEMA: String = "atlas-campaign-generation-v2"
+const MAGIC: String = "DIACAMP2"
+const MAX_ROOT_BYTES: int = 4096
 const MAX_INDEX_BYTES: int = 16777216
 const MAX_SCENE_BYTES: int = 134217728
 const MAX_DOCUMENTS: int = 100000
@@ -13,11 +15,11 @@ const MAX_ASSETS: int = 10000
 
 
 static func root_path(path: String) -> String:
-	return path.trim_suffix(".scn") + ".atlas.json"
+	return path.trim_suffix(".scn") + ".atlas"
 
 
 static func backup_path(path: String) -> String:
-	return path.trim_suffix(".scn") + ".atlas.bak.json"
+	return path.trim_suffix(".scn") + ".atlas.bak"
 
 
 static func _base(path: String) -> String:
@@ -25,7 +27,7 @@ static func _base(path: String) -> String:
 
 
 static func _hash(data: PackedByteArray) -> String:
-	return DrawingBundleManifest._hash(data)
+	return DrawingBinaryRecord.digest(data).hex_encode()
 
 
 static func _hex(value: Variant) -> bool:
@@ -37,32 +39,52 @@ static func _safe(root: String, relative: String) -> bool:
 		return false
 	var components: PackedStringArray = relative.split("/")
 	var current: String = root
-	var parent: DirAccess = DirAccess.open(root.get_base_dir())
-	if parent != null and parent.is_link(root.get_file()):
-		return false
+	var ancestor: String = root
+	while ancestor != ancestor.get_base_dir():
+		var directory: DirAccess = DirAccess.open(ancestor.get_base_dir())
+		if directory != null and directory.is_link(ancestor.get_file()):
+			return false
+		ancestor = ancestor.get_base_dir()
 	for part: String in components:
 		if part.is_empty() or part == "." or part == ".." or part.contains(":"):
 			return false
-		parent = DirAccess.open(current)
+		var parent: DirAccess = DirAccess.open(current)
 		if parent != null and parent.is_link(part):
 			return false
 		current = current.path_join(part)
 	return true
 
 
-static func _parse_json(data: PackedByteArray) -> Variant:
-	# Invalid/crash-interrupted JSON is a normal recovery input, not a script error.
-	var parser: JSON = JSON.new()
-	return parser.data if parser.parse(data.get_string_from_utf8()) == OK else null
+static func _has_retired_root(path: String) -> bool:
+	var directory: DirAccess = DirAccess.open(_base(path))
+	if directory == null:
+		return false
+	for name: String in [root_path(path).get_file() + ".json", backup_path(path).get_file() + ".json"]:
+		if directory.file_exists(name) or directory.is_link(name) or directory.dir_exists(name):
+			return true
+	return false
 
 
-static func _read_json(path: String) -> Variant:
+## Capture once. An empty filename slot grants the empty lease; a damaged
+## bounded file has its own digest and can be superseded after backup recovery.
+static func _read_pointer(path: String) -> DrawingResult:
+	var directory: String = _base(path)
+	if not _safe(directory, path.get_file()) or DirAccess.dir_exists_absolute(path):
+		return DrawingResult.failure("PATH", "Unsafe campaign pointer: " + path)
+	if not FileAccess.file_exists(path):
+		return DrawingResult.success({"present": false, "bytes": PackedByteArray(), "digest": ""})
 	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() <= 0 or file.get_length() > MAX_INDEX_BYTES:
-		return null
-	var data: PackedByteArray = file.get_buffer(file.get_length())
+	if file == null:
+		return DrawingResult.failure("ROOT", "Unreadable campaign pointer: " + path)
+	var length: int = file.get_length()
+	if length < 0 or length > MAX_ROOT_BYTES:
+		file.close()
+		return DrawingResult.failure("FILE_LIMIT", "Campaign pointer exceeds size limit")
+	var data: PackedByteArray = file.get_buffer(length)
 	file.close()
-	return _parse_json(data)
+	if data.size() != length:
+		return DrawingResult.failure("ROOT", "Campaign pointer changed during read")
+	return DrawingResult.success({"present": true, "bytes": data, "digest": _hash(data)})
 
 
 static func _stage(relative: String, bytes: PackedByteArray, directory: String, io: AtlasStoreIO) -> DrawingResult:
@@ -119,8 +141,9 @@ static func _verify_objects(index: Dictionary, directory: String) -> DrawingResu
 		return DrawingResult.failure("OBJECTS", "Malformed Object Asset index")
 	var required_fonts: Dictionary = {}
 	for record: Variant in index["assets"]:
-		if not record is Dictionary or not DrawingDocument.valid_identifier(str(record.get("id", ""))) \
-				or not AtlasObjectLibrary._integer(record.get("revision")) or not _hex(record.get("sha256")):
+		if not record is Dictionary or not AtlasObjectLibrary._id(record.get("id")) \
+				or not record.get("revision") is int or not AtlasObjectLibrary._integer(record["revision"]) \
+				or record["revision"] < 1 or not _hex(record.get("sha256")):
 			return DrawingResult.failure("OBJECTS", "Malformed asset record")
 		var relative: String = "Objects/%s/v%06d.drawing" % [record["id"], record["revision"]]
 		if record.get("path") != relative:
@@ -181,13 +204,18 @@ static func _fonts_for_documents(documents: Dictionary, required: Dictionary,
 
 static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 		library: AtlasObjectLibrary, path: String, injection: AtlasStoreIO = null) -> DrawingResult:
-	if campaign == null or registry == null or not path.ends_with(".scn") or not path.is_absolute_path():
+	if campaign == null or registry == null or not path.ends_with(".scn") or \
+			not path.is_absolute_path() or path.simplify_path() != path:
 		return DrawingResult.failure("PATH", "An absolute .scn campaign path is required")
 	var directory: String = _base(path)
-	var head_path: String = root_path(path)
-	var observed: String = _hash(FileAccess.get_file_as_bytes(head_path)) if FileAccess.file_exists(head_path) else ""
+	var head: DrawingResult = _read_pointer(root_path(path))
+	if not head.ok:
+		return head
+	var observed: String = head.value["digest"]
 	if observed != registry._loaded_root_digest:
 		return DrawingResult.failure("STALE_ROOT", "Campaign root was changed by another editor; reopen it")
+	if not head.value["present"] and not FileAccess.file_exists(backup_path(path)) and _has_retired_root(path):
+		return DrawingResult.failure("FORMAT", "Legacy JSON campaign pointers are unsupported")
 	var io: AtlasStoreIO = injection if injection != null else AtlasStoreIO.new()
 	if not _safe(directory, "Drawings/generations") or not _safe(directory, "Objects") or not _safe(directory, "Fonts"):
 		return DrawingResult.failure("PATH", "Unsafe project directory")
@@ -211,7 +239,8 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 	var live_refs: Dictionary = {}
 	var docs: Dictionary = {}
 	var seen: Dictionary = {}
-	for saved_map: Dictionary in registry.export_index()["maps"]:
+	var registry_index: Dictionary = registry.export_index()
+	for saved_map: Dictionary in registry_index["maps"]:
 		for floor: Dictionary in saved_map["floors"]:
 			for detail: Dictionary in floor["details"]:
 				seen[detail["document_id"]] = true
@@ -225,10 +254,10 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 			continue
 		if not document.is_dirty() and docs.has(document.id):
 			continue
-		var exported: DrawingResult = DrawingBundleManifest.encode(document)
+		var exported: DrawingResult = DrawingBundleManifest.describe(document)
 		if not exported.ok:
 			return exported
-		var manifest: Dictionary = exported.value["manifest"]
+		var manifest: Dictionary = exported.value
 		var published: Dictionary[String, String] = {}
 		for record: Dictionary in manifest["layers"]:
 			for chunk: Dictionary in record["chunks"]:
@@ -243,23 +272,21 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 						return committed
 					ref = committed.value
 					chunk["ref"] = ref
-					published[record["id"] + ":" + coords[0] + "," + coords[1]] = ref
-				elif not chunk_store.read(ref, document.tile_stride) is PackedByteArray:
-					return DrawingResult.failure("CORRUPT_TILE", "Unchanged tile blob is missing or damaged")
+					published["%s:%d,%d" % [record["id"], coords[0], coords[1]]] = ref
 				if ref != chunk["sha256"]:
 					return DrawingResult.failure("DIGEST", "Canonical chunk digest mismatch")
-		# Re-encode after assigning all immutable physical refs.
-		var bytes: PackedByteArray = JSON.stringify(manifest, "", true, true).to_utf8_buffer()
-		if bytes.size() > DrawingBundleManifest.MAX_MANIFEST_BYTES:
-			return DrawingResult.failure("MANIFEST_LIMIT", "Document manifest too large")
+		var encoded: DrawingResult = DrawingBundleManifest.pack(manifest)
+		if not encoded.ok:
+			return encoded
+		var bytes: PackedByteArray = encoded.value
 		var digest: String = _hash(bytes)
-		var manifest_path: String = "Drawings/manifests/%s/%s.json" % [document.id, digest]
+		var manifest_path: String = _manifest_path(document.id, digest)
 		var written: DrawingResult = _stage(manifest_path, bytes, directory, io)
 		if not written.ok:
 			return written
 		docs[document.id] = _ref(manifest_path, bytes)
 		checked_manifests[document.id] = manifest
-		live_refs[document.id] = {"document": document, "revision": document.revision, "refs": published}
+		live_refs[document.id] = {"document": document, "revision": manifest["revision"], "refs": published}
 	if docs.size() > MAX_DOCUMENTS:
 		return DrawingResult.failure("DOC_LIMIT", "Too many Drawing documents")
 	# Carry font resources even when all text documents stayed unloaded/clean.
@@ -269,10 +296,10 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 		var saved_doc: DrawingResult = _read_ref(directory, docs[saved_id], "Drawings/manifests/", DrawingBundleManifest.MAX_MANIFEST_BYTES)
 		if not saved_doc.ok:
 			return saved_doc
-		var existing: Variant = _parse_json(saved_doc.value)
-		if not existing is Dictionary:
-			return DrawingResult.failure("MANIFEST", "Invalid saved document metadata")
-		checked_manifests[saved_id] = existing
+		var existing: DrawingResult = DrawingBundleManifest.parse(saved_doc.value)
+		if not existing.ok:
+			return existing
+		checked_manifests[saved_id] = existing.value
 	var fonts: DrawingResult = _fonts_for_documents(checked_manifests, valid_objects.value, directory, io)
 	if not fonts.ok:
 		return fonts
@@ -280,13 +307,7 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 	# complete generation without decoding or allocating every raster tile.
 	var blobs: Dictionary = {}
 	for saved_id: String in checked_manifests:
-		var metadata: Dictionary = checked_manifests[saved_id]
-		var populated: bool = false
-		for node: Dictionary in metadata.get("layers", []):
-			if not node.get("chunks", []).is_empty() or node.get("text_element") != null or not node.get("objects", {}).is_empty():
-				populated = true
-				break
-		docs[saved_id]["blank"] = not populated
+		docs[saved_id]["blank"] = _document_is_blank(checked_manifests[saved_id])
 	for metadata: Dictionary in checked_manifests.values():
 		var stride: int = int(metadata.get("tile_stride", 0))
 		if stride <= 0 or stride > DrawingChunkStore.MAX_STRIDE:
@@ -303,6 +324,16 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 				var relative: String = chunk_store.relative_path(ref)
 				if not _safe(directory, relative) or not FileAccess.file_exists(directory.path_join(relative)):
 					return DrawingResult.failure("MISSING_TILE", "Referenced compressed chunk is missing")
+				# Carry the original physical identity of untouched files, rather
+				# than blessing newly observed bytes or inflating all clean tiles.
+				var retained: Dictionary = registry._persistent_blobs.get(ref, {})
+				if not retained.is_empty():
+					if retained["stride"] != stride:
+						return DrawingResult.failure("STRIDE", "Retained blob stride changed")
+					blobs[ref] = retained
+					continue
+				if not chunk_store.read(ref, stride) is PackedByteArray:
+					return DrawingResult.failure("CORRUPT_TILE", "New referenced chunk failed canonical validation")
 				var compressed_sha: String = FileAccess.get_sha256(directory.path_join(relative))
 				if not _hex(compressed_sha):
 					return DrawingResult.failure("CORRUPT_TILE", "Cannot checksum referenced chunk")
@@ -311,27 +342,24 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 		"campaign": {}, "registry": {}, "objects": {}, "documents": docs,
 		"blobs": blobs, "fonts": fonts.value}
 	for named: String in ["campaign", "registry", "objects"]:
-		var content: PackedByteArray = PackedByteArray()
-		var suffix: String = ""
-		match named:
-			"campaign":
-				content = scene
-				suffix = "campaign.scn"
-			"registry":
-				content = JSON.stringify(registry.export_index(), "", true, true).to_utf8_buffer()
-				suffix = "registry.json"
-			"objects":
-				content = JSON.stringify(objects, "", true, true).to_utf8_buffer()
-				suffix = "objects.json"
-		var relative: String = prefix + suffix
+		var content: PackedByteArray = scene
+		var relative: String = prefix + "campaign.scn"
+		if named != "campaign":
+			var encoded: DrawingResult = DrawingBinaryRecord.pack(registry_index if named == "registry" else objects,
+				MAGIC, MAX_INDEX_BYTES)
+			if not encoded.ok:
+				return encoded
+			content = encoded.value
+			relative = prefix + named + ".bin"
 		var staged: DrawingResult = _stage(relative, content, directory, io)
 		if not staged.ok:
 			return staged
 		index[named] = _ref(relative, content)
-	var generation_bytes: PackedByteArray = JSON.stringify(index, "", true, true).to_utf8_buffer()
-	if generation_bytes.size() > MAX_INDEX_BYTES:
-		return DrawingResult.failure("INDEX_LIMIT", "Generation index is too large")
-	var generation_path: String = prefix + "generation.json"
+	var encoded_index: DrawingResult = DrawingBinaryRecord.pack(index, MAGIC, MAX_INDEX_BYTES)
+	if not encoded_index.ok:
+		return encoded_index
+	var generation_bytes: PackedByteArray = encoded_index.value
+	var generation_path: String = prefix + "generation.bin"
 	var staged_index: DrawingResult = _stage(generation_path, generation_bytes, directory, io)
 	if not staged_index.ok:
 		return staged_index
@@ -339,37 +367,17 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 	var examined: DrawingResult = _verify_generation(directory, _ref(generation_path, generation_bytes), io)
 	if not examined.ok:
 		return examined
-	var new_root: PackedByteArray = JSON.stringify({"schema": ROOT_SCHEMA,
-		"generation": generation, "index": _ref(generation_path, generation_bytes)}, "", true, true).to_utf8_buffer()
-	var saved_head: AtlasStoreResult = AtlasCampaignBundle.load(path, io)
-	# Never publish atop a corrupt root unless its backup is independently recoverable.
-	if FileAccess.file_exists(head_path) and saved_head.error != OK:
-		return DrawingResult.failure("ROOT", "Existing root is corrupt and cannot be safely replaced")
-	if not _safe(directory, head_path.get_file()) or not _safe(directory, backup_path(path).get_file()):
-		return DrawingResult.failure("PATH", "Unsafe campaign root")
-	var pending: String = head_path + ".pending-" + DrawingDocument.new_id()
-	var error: Error = io.write_bytes(pending, new_root)
-	if error != OK or io.read_bytes(pending) != new_root:
-		return DrawingResult.failure("WRITE", "Could not stage authoritative root")
-	if FileAccess.file_exists(head_path):
-		var old: PackedByteArray = io.read_bytes(head_path)
-		# If load recovered the backup, don't overwrite that last known-good backup.
-		if not saved_head.recovered:
-			var backup_pending: String = backup_path(path) + ".pending-" + DrawingDocument.new_id()
-			error = io.write_bytes(backup_pending, old)
-			if error != OK or io.read_bytes(backup_pending) != old:
-				return DrawingResult.failure("WRITE", "Could not stage recovery root")
-			error = io.rename(backup_pending, backup_path(path))
-			if error != OK:
-				return DrawingResult.failure("WRITE", "Could not publish recovery root")
-	var current_root: String = _hash(io.read_bytes(head_path)) if FileAccess.file_exists(head_path) else ""
-	if current_root != observed:
-		return DrawingResult.failure("STALE_ROOT", "Campaign root changed during generation staging")
-	error = io.rename(pending, head_path)
-	if error != OK:
-		return DrawingResult.failure("WRITE", "Could not atomically publish root")
+	var encoded_root: DrawingResult = DrawingBinaryRecord.pack({"schema": ROOT_SCHEMA,
+		"generation": generation, "index": _ref(generation_path, generation_bytes)}, MAGIC, MAX_ROOT_BYTES)
+	if not encoded_root.ok:
+		return encoded_root
+	var new_root: PackedByteArray = encoded_root.value
+	var published: DrawingResult = _publish_root(path, observed, new_root, live_refs, io)
+	if not published.ok:
+		return published
 	# The pointer commit is the only publication point; only now mark savepoints.
 	registry._persistent_refs = docs.duplicate(true)
+	registry._persistent_blobs = blobs.duplicate(true)
 	registry._loaded_root_digest = _hash(new_root)
 	for record: Dictionary in live_refs.values():
 		var published_doc: DrawingDocument = record["document"]
@@ -380,19 +388,84 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 		"new_manifests": live_refs.size()})
 
 
+static func _manifest_path(id: String, digest: String) -> String:
+	return "Drawings/manifests/%s/%s.bin" % [id, digest]
+
+
+static func _document_is_blank(manifest: Dictionary) -> bool:
+	for node: Dictionary in manifest["layers"]:
+		if not node["chunks"].is_empty() or node.get("text_element") != null or not node.get("objects", {}).is_empty():
+			return false
+	return true
+
+
+static func _replace_pointer(path: String, bytes: PackedByteArray, io: AtlasStoreIO) -> DrawingResult:
+	var pending: String = path + ".pending-" + DrawingDocument.new_id()
+	var written: Error = io.write_bytes(pending, bytes)
+	if written == OK and io.read_bytes(pending) == bytes and io.rename(pending, path) == OK:
+		return DrawingResult.success()
+	DirAccess.remove_absolute(pending)
+	return DrawingResult.failure("WRITE", "Could not atomically publish campaign pointer: " + path.get_file())
+
+
+static func _publish_root(path: String, observed: String, bytes: PackedByteArray,
+		live_refs: Dictionary, io: AtlasStoreIO) -> DrawingResult:
+	var head_path: String = root_path(path)
+	var backup: String = backup_path(path)
+	var lock_path: String = head_path + ".lock"
+	if not _safe(_base(path), lock_path.get_file()) or not _safe(_base(path), backup.get_file()):
+		return DrawingResult.failure("PATH", "Unsafe campaign lock or recovery pointer")
+	if not ClassDB.class_exists("DrawingFileLease"):
+		return DrawingResult.failure("LOCK", "Native campaign publication lease is unavailable")
+	# Held across both renames. The OS releases the lease when the handle closes.
+	var lease: RefCounted = ClassDB.instantiate("DrawingFileLease") as RefCounted
+	var locked: int = lease.call("try_acquire", lock_path)
+	if locked != OK:
+		return DrawingResult.failure("BUSY" if locked == ERR_BUSY else "LOCK", "Cannot acquire campaign publication lease")
+	var head: DrawingResult = _read_pointer(head_path)
+	if not head.ok:
+		return head
+	if head.value["digest"] != observed:
+		return DrawingResult.failure("STALE_ROOT", "Campaign root changed during generation staging")
+	var backup_exists: bool = FileAccess.file_exists(backup)
+	var verified_head: AtlasStoreResult = _load_pointer(path, head_path, head, io)
+	if verified_head.error != OK and (head.value["present"] or backup_exists) and _load_one(path, backup, io).error != OK:
+		return DrawingResult.failure("ROOT", "Existing root is corrupt and cannot be safely replaced")
+	for record: Dictionary in live_refs.values():
+		var document: DrawingDocument = record["document"]
+		if document.revision != record["revision"] or not document._native_save_projection_matches():
+			return DrawingResult.failure("STALE_SOURCE", "Drawing changed during campaign staging")
+	if verified_head.error == OK:
+		var backed_up: DrawingResult = _replace_pointer(backup, head.value["bytes"], io)
+		if not backed_up.ok:
+			return backed_up
+	var current: DrawingResult = _read_pointer(head_path)
+	if not current.ok or current.value["digest"] != observed:
+		return DrawingResult.failure("STALE_ROOT", "Campaign root changed during publication")
+	return _replace_pointer(head_path, bytes, io)
+
+
 static func _verify_generation(directory: String, pointer: Dictionary, io: AtlasStoreIO) -> DrawingResult:
 	var found: DrawingResult = _read_ref(directory, pointer, "Drawings/generations/", MAX_INDEX_BYTES)
 	if not found.ok:
 		return found
-	var parsed: Variant = _parse_json(found.value)
-	if not parsed is Dictionary or parsed.get("schema") != GENERATION_SCHEMA or \
-			not DrawingDocument.valid_identifier(str(parsed.get("generation", ""))) or \
-			not parsed.get("documents") is Dictionary or parsed["documents"].size() > MAX_DOCUMENTS:
+	var parsed: DrawingResult = DrawingBinaryRecord.unpack(found.value, MAGIC, MAX_INDEX_BYTES)
+	if not parsed.ok:
+		return parsed
+	var index: Dictionary = parsed.value
+	var generation: Variant = index.get("generation")
+	if index.get("schema") != GENERATION_SCHEMA or not generation is String or \
+			not DrawingDocument.valid_identifier(generation) or \
+			not index.get("documents") is Dictionary or index["documents"].size() > MAX_DOCUMENTS:
 		return DrawingResult.failure("INDEX", "Invalid generation index")
-	var index: Dictionary = parsed
-	var generation_dir: String = "Drawings/generations/%s/" % index["generation"]
-	if pointer["path"] != generation_dir + "generation.json":
+	var generation_dir: String = "Drawings/generations/%s/" % generation
+	if pointer["path"] != generation_dir + "generation.bin":
 		return DrawingResult.failure("INDEX", "Generation pointer mismatch")
+	for name: String in ["campaign", "registry", "objects"]:
+		var reference: Variant = index.get(name)
+		var suffix: String = ".scn" if name == "campaign" else ".bin"
+		if not reference is Dictionary or reference.get("path") != generation_dir + name + suffix:
+			return DrawingResult.failure("PATH", "Noncanonical generation member: " + name)
 	var scene: DrawingResult = _read_ref(directory, index.get("campaign"), generation_dir, MAX_SCENE_BYTES)
 	if not scene.ok:
 		return scene
@@ -402,18 +475,20 @@ static func _verify_generation(directory: String, pointer: Dictionary, io: Atlas
 	var meta: DrawingResult = _read_ref(directory, index.get("registry"), generation_dir, MAX_INDEX_BYTES)
 	if not meta.ok:
 		return meta
-	var registry_index: Variant = _parse_json(meta.value)
-	if not registry_index is Dictionary:
-		return DrawingResult.failure("REGISTRY", "Invalid Drawing mapping index")
+	var registry_record: DrawingResult = DrawingBinaryRecord.unpack(meta.value, MAGIC, MAX_INDEX_BYTES)
+	if not registry_record.ok:
+		return registry_record
+	var registry_index: Dictionary = registry_record.value
 	var restored: DrawingResult = AtlasDrawingRegistry.from_index(registry_index, campaign_result.campaign)
 	if not restored.ok:
 		return restored
 	var object_bytes: DrawingResult = _read_ref(directory, index.get("objects"), generation_dir, MAX_INDEX_BYTES)
 	if not object_bytes.ok:
 		return object_bytes
-	var objects: Variant = _parse_json(object_bytes.value)
-	if not objects is Dictionary:
-		return DrawingResult.failure("OBJECTS", "Invalid Object Asset registry")
+	var object_record: DrawingResult = DrawingBinaryRecord.unpack(object_bytes.value, MAGIC, MAX_INDEX_BYTES)
+	if not object_record.ok:
+		return object_record
+	var objects: Dictionary = object_record.value
 	var object_files: DrawingResult = _verify_objects(objects, directory)
 	if not object_files.ok:
 		return object_files
@@ -423,51 +498,65 @@ static func _verify_generation(directory: String, pointer: Dictionary, io: Atlas
 		return DrawingResult.failure("BLOBS", "Invalid compressed chunk index")
 	var chunk_store: DrawingChunkStore = DrawingChunkStore.new(directory.path_join("Drawings"))
 	# Physical hash verification avoids decoding chunk pixels on project open.
-	for ref: String in physical:
+	for ref: Variant in physical:
 		var blob: Variant = physical[ref]
-		if not _hex(ref) or not blob is Dictionary or blob.get("path") != chunk_store.relative_path(ref) \
-				or not _hex(blob.get("sha256")) or not AtlasDrawingRegistry._integral(blob.get("stride"), 1, 2048):
+		if not _hex(ref) or not blob is Dictionary or blob.get("path") != chunk_store.relative_path(ref):
 			return DrawingResult.failure("BLOBS", "Invalid physical chunk descriptor")
-		var path: String = directory.path_join(blob["path"])
-		if not _safe(directory, blob["path"]) or not FileAccess.file_exists(path) \
-				or FileAccess.get_sha256(path) != blob["sha256"]:
+		var stride: Variant = blob.get("stride")
+		if not stride is int or stride < 1 or stride > DrawingChunkStore.MAX_STRIDE:
+			return DrawingResult.failure("BLOBS", "Invalid physical tile stride")
+		if not _read_ref(directory, blob, "Drawings/chunks/", stride * stride * 4 + 65536).ok:
 			return DrawingResult.failure("CORRUPT_TILE", "Missing/corrupt compressed chunk: " + ref)
 	var ids: Dictionary = {}
 	for saved_map: Dictionary in registry_index["maps"]:
 		for floor: Dictionary in saved_map["floors"]:
 			for detail: Dictionary in floor["details"]:
 				ids[detail["document_id"]] = detail
-	for doc_id: String in documents:
-		if not ids.has(doc_id):
+	var required_fonts: Dictionary = object_files.value
+	for doc_id: Variant in documents:
+		if not doc_id is String or not ids.has(doc_id):
 			return DrawingResult.failure("DOCUMENT", "Orphan document manifest")
 		var entry: Variant = documents[doc_id]
 		if not entry is Dictionary or not _hex(entry.get("sha256")) or \
-				entry.get("path") != "Drawings/manifests/%s/%s.json" % [doc_id, entry.get("sha256", "")]:
+				not entry.get("blank") is bool or entry.get("path") != _manifest_path(doc_id, entry["sha256"]):
 			return DrawingResult.failure("DOCUMENT", "Noncanonical document path")
 		var encoded: DrawingResult = _read_ref(directory, entry, "Drawings/manifests/", DrawingBundleManifest.MAX_MANIFEST_BYTES)
 		if not encoded.ok:
 			return encoded
-		var loader: Callable = func(ref: String) -> Variant:
-			return chunk_store.read(ref, ids[doc_id]["stride"])
-		var opened: DrawingResult = DrawingBundleManifest.decode(encoded.value, loader)
+		var manifest: DrawingResult = DrawingBundleManifest.parse(encoded.value)
+		if not manifest.ok:
+			return manifest
+		var stride: int = ids[doc_id]["stride"]
+		var loader: Callable = func(ref: String) -> Variant: return chunk_store.read(ref, stride)
+		var opened: DrawingResult = DrawingBundleManifest.open_record(manifest.value, loader)
 		if not opened.ok:
 			return opened
 		var document: DrawingDocument = opened.value
-		if document.id != doc_id or document.tile_stride != ids[doc_id]["stride"] \
+		if document.id != doc_id or document.tile_stride != stride \
 				or document.density_numerator != ids[doc_id]["num"] or document.density_denominator != ids[doc_id]["den"]:
 			return DrawingResult.failure("DOCUMENT", "Document metadata conflicts with map/detail identity")
-		for record: Dictionary in document.export_manifest().value["layers"]:
+		if entry["blank"] != _document_is_blank(manifest.value):
+			return DrawingResult.failure("DOCUMENT", "Document blank flag conflicts with manifest contents")
+		for record: Dictionary in manifest.value["layers"]:
+			var element: Variant = record.get("text_element")
+			if element != null:
+				required_fonts[element["font_id"]] = true
 			for chunk: Dictionary in record["chunks"]:
 				var ref: String = chunk["ref"]
 				if not _hex(ref) or ref != chunk["sha256"] or not physical.has(ref) \
-						or int(physical[ref]["stride"]) != document.tile_stride:
+						or physical[ref]["stride"] != stride:
 					return DrawingResult.failure("CORRUPT_TILE", "Generation references an unverified chunk")
 	# The license and font payload digests are part of the same root generation.
 	var fonts: Variant = index.get("fonts", {})
-	if not fonts is Dictionary:
+	if not fonts is Dictionary or fonts.size() > 9:
 		return DrawingResult.failure("FONTS", "Invalid font references")
-	for name: String in fonts:
-		if name != "license" and not DrawingDocument.valid_identifier(name):
+	if not required_fonts.is_empty() and not fonts.has("license"):
+		return DrawingResult.failure("FONTS", "Generation lacks the required font license")
+	for required_font: String in required_fonts:
+		if not fonts.has(required_font):
+			return DrawingResult.failure("FONTS", "Generation lacks required font: " + required_font)
+	for name: Variant in fonts:
+		if not name is String or (name != "license" and not DrawingDocument.valid_identifier(name)):
 			return DrawingResult.failure("FONTS", "Invalid portable font name")
 		var suffix: String = "Fonts/OFL-1.1.txt" if name == "license" else "Fonts/%s.ttf" % name
 		if not fonts[name] is Dictionary or fonts[name].get("path") != suffix:
@@ -486,44 +575,61 @@ static func _verify_generation(directory: String, pointer: Dictionary, io: Atlas
 		if file_check.value != expected:
 			return DrawingResult.failure("FONT_VERSION", "Portable font/license changed from bundled source")
 	return DrawingResult.success({"campaign": campaign_result.campaign,
-		"registry_index": registry_index, "objects": objects,
-		"documents": documents, "chunk_store": chunk_store,
+		"registry": restored.value, "objects": objects,
+		"documents": documents, "blobs": physical, "chunk_store": chunk_store,
 		"generation": index["generation"]})
 
 
 static func load(path: String, injection: AtlasStoreIO = null) -> AtlasStoreResult:
-	if not path.ends_with(".scn") or not path.is_absolute_path():
+	if not path.ends_with(".scn") or not path.is_absolute_path() or path.simplify_path() != path:
 		return AtlasStoreResult.failure(ERR_INVALID_PARAMETER, "Expected absolute .scn path", path)
 	var io: AtlasStoreIO = injection if injection != null else AtlasStoreIO.new()
-	var head: AtlasStoreResult = _load_one(path, root_path(path), io)
+	var captured: DrawingResult = _read_pointer(root_path(path))
+	var head: AtlasStoreResult = _load_pointer(path, root_path(path), captured, io)
 	if head.error == OK:
+		head.registry._loaded_root_digest = captured.value["digest"]
 		return head
 	var backup: AtlasStoreResult = _load_one(path, backup_path(path), io)
 	if backup.error == OK:
 		backup.recovered = true
+		# Lease the captured head, even when the document was restored from a
+		# different root. Do not silently adopt a later writer's generation.
+		backup.registry._loaded_root_digest = captured.value["digest"] if captured.ok else "unreadable"
 		backup.message = "Recovered previous complete generation; head: " + head.message
 		return backup
+	if head.error == ERR_FILE_NOT_FOUND and backup.error == ERR_FILE_NOT_FOUND and _has_retired_root(path):
+		return AtlasStoreResult.failure(ERR_FILE_UNRECOGNIZED, "Legacy JSON campaign pointers are unsupported", path)
 	return AtlasStoreResult.failure(head.error, "Head: %s; backup: %s" % [head.message, backup.message], path)
 
 
 static func _load_one(path: String, pointer_file: String, io: AtlasStoreIO) -> AtlasStoreResult:
-	if not FileAccess.file_exists(pointer_file):
+	return _load_pointer(path, pointer_file, _read_pointer(pointer_file), io)
+
+
+static func _load_pointer(path: String, pointer_file: String, captured: DrawingResult,
+		io: AtlasStoreIO) -> AtlasStoreResult:
+	if not captured.ok:
+		return AtlasStoreResult.failure(ERR_FILE_CORRUPT, captured.message, path)
+	if not captured.value["present"]:
 		return AtlasStoreResult.failure(ERR_FILE_NOT_FOUND, "Missing " + pointer_file, path)
-	var parsed: Variant = _read_json(pointer_file)
-	if not parsed is Dictionary or parsed.get("schema") != ROOT_SCHEMA or \
-			not DrawingDocument.valid_identifier(str(parsed.get("generation", ""))):
+	var record: DrawingResult = DrawingBinaryRecord.unpack(captured.value["bytes"], MAGIC, MAX_ROOT_BYTES)
+	if not record.ok:
+		return AtlasStoreResult.failure(ERR_FILE_CORRUPT, record.message, path)
+	var parsed: Dictionary = record.value
+	var generation: Variant = parsed.get("generation")
+	var index: Variant = parsed.get("index")
+	if parsed.get("schema") != ROOT_SCHEMA or not generation is String or \
+			not DrawingDocument.valid_identifier(generation) or not index is Dictionary or \
+			index.get("path") != "Drawings/generations/%s/generation.bin" % generation:
 		return AtlasStoreResult.failure(ERR_FILE_CORRUPT, "Invalid root pointer", path)
-	var verified: DrawingResult = _verify_generation(_base(path), parsed.get("index", {}), io)
-	if not verified.ok or verified.value["generation"] != parsed["generation"]:
+	var verified: DrawingResult = _verify_generation(_base(path), index, io)
+	if not verified.ok or verified.value["generation"] != generation:
 		return AtlasStoreResult.failure(ERR_FILE_CORRUPT,
 			verified.message if not verified.ok else "Generation identity changed", path)
 	var data: Dictionary = verified.value
-	var registry_loaded: DrawingResult = AtlasDrawingRegistry.from_index(data["registry_index"], data["campaign"])
-	if not registry_loaded.ok:
-		return AtlasStoreResult.failure(ERR_FILE_CORRUPT, registry_loaded.message, path)
-	var registry: AtlasDrawingRegistry = registry_loaded.value
+	var registry: AtlasDrawingRegistry = data["registry"]
 	registry._persistent_refs = data["documents"].duplicate(true)
-	registry._loaded_root_digest = _hash(FileAccess.get_file_as_bytes(root_path(path))) if FileAccess.file_exists(root_path(path)) else ""
+	registry._persistent_blobs = data["blobs"].duplicate(true)
 	var chunk_store: DrawingChunkStore = data["chunk_store"]
 	var base: String = _base(path)
 	var load_document: Callable = func(id: String) -> DrawingResult:

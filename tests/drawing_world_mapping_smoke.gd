@@ -297,11 +297,14 @@ func _run() -> void:
 	var campaign_path: String = cache_path.path_join("Campaign.scn")
 	_check(AtlasCampaignStore.save_campaign(campaign, campaign_path) == OK,
 		"native campaign save alongside Drawing and Object folders")
-	var metadata_file: String = cache_path.path_join("DrawingIndex-fixture.json")
+	var metadata_file: String = cache_path.path_join("DrawingIndex-fixture.bin")
 	var file: FileAccess = FileAccess.open(metadata_file, FileAccess.WRITE)
-	_check(file != null, "write logical Drawing registry index")
+	var encoded_index: DrawingResult = DrawingBinaryRecord.pack(registry.export_index(),
+		AtlasCampaignBundle.MAGIC, AtlasCampaignBundle.MAX_INDEX_BYTES)
+	_check(file != null and encoded_index.ok, "write typed Drawing registry index")
 	if file != null:
-		file.store_string(JSON.stringify(registry.export_index()))
+		if encoded_index.ok:
+			file.store_buffer(encoded_index.value)
 		file.close()
 	var drawing_path: String = cache_path.path_join("D0-fixture.drawing")
 	_check(DrawingFileIO.save(doc0, drawing_path).ok,
@@ -309,11 +312,12 @@ func _run() -> void:
 	var reloaded_campaign: AtlasCampaign = AtlasCampaignStore.load_campaign(campaign_path)
 	_check(reloaded_campaign != null, "native campaign reopens from combined fixture")
 	if reloaded_campaign != null:
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(metadata_file))
-		_check(parsed is Dictionary, "registry index JSON reopens")
-		if parsed is Dictionary:
-			var restored_index: DrawingResult = AtlasDrawingRegistry.from_index(parsed, reloaded_campaign)
-			_check(restored_index.ok, "index accepts validated JSON integer numbers")
+		var parsed: DrawingResult = DrawingBinaryRecord.unpack(FileAccess.get_file_as_bytes(metadata_file),
+			AtlasCampaignBundle.MAGIC, AtlasCampaignBundle.MAX_INDEX_BYTES)
+		_check(parsed.ok, "binary registry index reopens")
+		if parsed.ok:
+			var restored_index: DrawingResult = AtlasDrawingRegistry.from_index(parsed.value, reloaded_campaign)
+			_check(restored_index.ok, "index accepts validated integer metadata")
 			if restored_index.ok:
 				var restored_registry: AtlasDrawingRegistry = restored_index.value
 				var restored_doc: DrawingResult = DrawingFileIO.open(drawing_path)

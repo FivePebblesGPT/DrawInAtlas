@@ -10,7 +10,7 @@
 | Purpose | Continuous, sparse authored world artwork at one density per D-level | A portable, independently editable castle/tree/prop source reused by linked instances |
 | Storage | `Drawings/` sparse manifests and `.zst` raster chunks, referenced by an immutable campaign generation | `Objects/<asset-id>/vNNNNNN.drawing`, plus asset/instance index snapshot in the campaign generation |
 | User navigation | Atlas Map → Floor → Detail → Layers; no tab for each internal document | A dedicated Object Editor **source document tab**, separate from an Atlas instance's placement/selection |
-| Persistence | Atlas publishes the whole generation via `Campaign.atlas.json` (with backup pointer) | Source Save publishes a new immutable version; campaign save captures the Object index and associated source references |
+| Persistence | Atlas publishes the whole generation via `Campaign.atlas` (with binary backup pointer) | Source Save publishes a new immutable version; campaign Save captures the Object index and associated source references |
 
 Both consumers use `addons/drawing/`; the Drawing package imports **no Atlas types**. An Object Asset is **not** a per-hex map document or a live link to a second entire map. The standalone Drawing app also opens ordinary drawings; an independently opened Object Editor source has no originating Atlas instance to rebind (**no Atlas rebind**).
 

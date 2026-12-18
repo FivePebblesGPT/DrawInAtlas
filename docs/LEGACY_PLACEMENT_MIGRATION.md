@@ -5,7 +5,7 @@
 
 ## Current decision and legacy-audit scope (2026-11-02)
 
-The approved owner decision is [[DECISIONS_DRAWING_ATLAS_2026-11-01]]: **there are no historical user saves requiring migration.** Accordingly, this T-015 document is retained as a **historical design/audit record**, not a required or planned destructive migration. Do not execute its proposed copy-first converter merely because a sample map contains `BATTLEMAP`. `AtlasLegacyMigrationAudit.inspect()` remains a read-only prototype diagnostic and can be tested without converting anything. The underlying old `.scn` scene codec and placements are compatibility/test paths; new authoritative Atlas saves use verified versioned `Drawings/` generations under the `.atlas.json` root (T-066).
+The approved owner decision is [[DECISIONS_DRAWING_ATLAS_2026-11-01]]: **there are no historical user saves requiring migration.** Accordingly, this T-015 document is retained as a **historical design/audit record**, not a required or planned destructive migration. Do not execute its proposed copy-first converter merely because a sample map contains `BATTLEMAP`. `AtlasLegacyMigrationAudit.inspect()` remains a read-only prototype diagnostic and can be tested without converting anything. The underlying old `.scn` scene codec and placements are compatibility/test paths; current Atlas saves use verified `Drawings/` generations under the binary `.atlas` root (T-066/T-330).
 
 **2026-11-03 superseding completion note:** T-015 is now **Done**, without
 historical save migration. Active map links are markers only, and the retired

@@ -27,7 +27,7 @@ The product separates **Atlas** (campaigns, map graph, floors, authored-detail s
 1. Create/open an Atlas campaign and select a map, Atlas floor and D-level; select the canonical raster editing target.
 2. Paint or erase in the active DrawingDocument. Edit transactions pin the starting map/floor/detail even if the view changes mid-gesture; the same gesture is one Atlas history command.
 3. Switch from authored D0 to an empty D1: D1 artwork is transparent; the grid and entrances remain visible. Switch back to D0 to see D0 art.
-4. Save the **entire portable project directory**, not just a `Campaign.scn` path. `Campaign.atlas.json` points to immutable `Drawings/` generations, linked `Objects/` versions and licensed `Fonts/`. Reopen and verify exact pixels, stable IDs, and a blank untouched D-level. ([T-066](Tickets/T-066.md))
+4. Save the **entire portable project directory**. `Campaign.atlas` points to immutable `Drawings/` generations, linked `Objects/` versions and licensed `Fonts/`. Reopen and verify exact pixels, stable IDs, and a blank untouched D-level. ([Storage contract](DRAWING_STORAGE_CONTRACT.md))
 
 ### 3.2 Edit reusable art (implemented lifecycle, future browser)
 

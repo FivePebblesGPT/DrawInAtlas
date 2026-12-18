@@ -70,8 +70,8 @@ change requires a new envelope version and reader.
   the on-disk writer. This format is independent of the T-066 campaign
   root, generation indexes and sparse detail manifests. Campaign generation
   verification parses the digest-verified Object envelopes and gathers
-  their font identities without opening their raster documents. T-330
-  tracks the campaign record formats.
+  their font identities without opening their raster documents. See the
+  [T-330 campaign record formats](DRAWING_STORAGE_CONTRACT.md#authority-paths-and-portable-identity).
 - Save uses a same-directory `.pending-<id>` file and rename. Validation or
   write/rename failure leaves the old file and dirty state unchanged;
   failed staging is cleaned up. Open never rewrites the source. This is not

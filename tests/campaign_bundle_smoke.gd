@@ -15,6 +15,7 @@ class FaultIO extends AtlasStoreIO:
 	var chunk_writes: int = 0
 	var file_writes: int = 0
 	var renames: int = 0
+	var before_decode: Callable
 
 	func write_bytes(location: String, bytes: PackedByteArray) -> Error:
 		file_writes += 1
@@ -26,9 +27,16 @@ class FaultIO extends AtlasStoreIO:
 
 	func rename(from_path: String, to_path: String) -> Error:
 		renames += 1
-		if reject_root and to_path.ends_with(".atlas.json"):
+		if reject_root and to_path.ends_with(".atlas"):
 			return ERR_FILE_CANT_WRITE
 		return super.rename(from_path, to_path)
+
+	func decode_scene(bytes: PackedByteArray) -> PackedScene:
+		if before_decode.is_valid():
+			var pending: Callable = before_decode
+			before_decode = Callable()
+			pending.call()
+		return super.decode_scene(bytes)
 
 
 
@@ -114,7 +122,7 @@ func _run() -> void:
 			var valid: DrawingResult = reloaded.registry.document_at("world", "ground", 0)
 			_check(valid.ok and valid.value.read_pixel(layer, -514, -515).value == 0x0038220c, "untouched blob preserved")
 			# Backup generation remains coherent after losing the new index.
-			var head: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AtlasCampaignBundle.root_path(path)))
+			var head: Dictionary = _record(AtlasCampaignBundle.root_path(path))
 			var head_index: String = folder.path_join(head["index"]["path"])
 			_check(DirAccess.remove_absolute(head_index) == OK, "simulate incomplete active generation")
 			var recovered: AtlasStoreResult = AtlasCampaignBundle.load(path)
@@ -122,9 +130,19 @@ func _run() -> void:
 			if recovered.error == OK:
 				var previous: DrawingResult = recovered.registry.document_at("world", "ground", 0)
 				_check(previous.ok and previous.value.read_pixel(layer, -514, -515).value == 0x0038220c, "recovery retains exact pixels")
+			var io: AtlasStoreIO = AtlasStoreIO.new()
+			_check(io.write_bytes(AtlasCampaignBundle.root_path(path), PackedByteArray()) == OK,
+				"an interrupted copy can leave a zero-byte head")
+			var empty_head: AtlasStoreResult = AtlasCampaignBundle.load(path)
+			_check(empty_head.error == OK and empty_head.recovered and empty_head.generation == recovered.generation,
+				"zero-byte head recovers the same verified backup")
+			if empty_head.error == OK:
+				_check(AtlasCampaignBundle.save(empty_head.campaign, empty_head.registry, empty_head.library, path).ok,
+					"the empty head has a distinct, repairable root lease")
 	_failures_and_sparse()
 	_portable_assets_and_fonts()
 	_corruption_and_precision()
+	_binary_metadata_contract()
 	print("ATLAS_BUNDLE_%s (%d checks, %d failures)" % ["PASSED" if failures == 0 else "FAILED", checks, failures])
 	quit(0 if failures == 0 else 1)
 
@@ -155,6 +173,13 @@ func _count_blobs(parent: String) -> int:
 	for child: String in directory.get_directories():
 		total += _count_blobs(parent.path_join(child))
 	return total
+
+
+func _record(filename: String) -> Dictionary:
+	var parsed: DrawingResult = DrawingBinaryRecord.unpack(FileAccess.get_file_as_bytes(filename),
+		AtlasCampaignBundle.MAGIC, AtlasCampaignBundle.MAX_INDEX_BYTES)
+	_check(parsed.ok, "read typed record: " + filename.get_file())
+	return parsed.value if parsed.ok else {}
 
 
 func _failures_and_sparse() -> void:
@@ -210,6 +235,17 @@ func _failures_and_sparse() -> void:
 		first_io.renames, second_io.renames, _count_blobs(base.path_join("Drawings/chunks"))])
 	_check(second_io.chunk_writes == 0 and second_io.file_writes < first_io.file_writes,
 		"single-tile incremental retry minimizes filesystem writes")
+	var head_file: String = AtlasCampaignBundle.root_path(slot)
+	var head: Dictionary = _record(head_file)
+	var index_file: String = base.path_join(head["index"]["path"])
+	var current_index: Dictionary = _record(index_file)
+	var document_file: String = base.path_join(current_index["documents"][doc.id]["path"])
+	var measured: Array[String] = [head_file, index_file, document_file,
+		base.path_join(current_index["registry"]["path"]), base.path_join(current_index["objects"]["path"])]
+	var sizes: Array[int] = []
+	for filename: String in measured:
+		sizes.append(FileAccess.get_file_as_bytes(filename).size())
+	print("T330_METADATA_BYTES root/index/manifest/registry/objects=%s" % [str(sizes)])
 	var two: AtlasStoreResult = AtlasCampaignBundle.load(slot)
 	_check(two.error == OK and not two.recovered, "new generation head opens")
 	if two.error != OK:
@@ -218,7 +254,16 @@ func _failures_and_sparse() -> void:
 	var newer: DrawingDocument = two.registry.document_at("world", "ground", 0).value
 	var stale: DrawingDocument = third.registry.document_at("world", "ground", 0).value
 	_check(_paint(newer, layer, 100000001, -230000001, PackedByteArray([99, 77, 55, 200])), "first concurrent editor changes current tile")
-	_check(AtlasCampaignBundle.save(two.campaign, two.registry, two.library, slot).ok, "first concurrent editor publishes")
+	var racing_io: FaultIO = FaultIO.new()
+	racing_io.before_decode = func() -> void:
+		_check(AtlasCampaignBundle.save(two.campaign, two.registry, two.library, slot).ok,
+			"first concurrent editor publishes while another Open verifies its old snapshot")
+	var raced: AtlasStoreResult = AtlasCampaignBundle.load(slot, racing_io)
+	_check(raced.error == OK and raced.generation == second.value["generation"],
+		"in-flight Open returns the verified generation it observed")
+	if raced.error == OK:
+		_check(AtlasCampaignBundle.save(raced.campaign, raced.registry, raced.library, slot).code == "STALE_ROOT",
+			"an in-flight Open never grants the replacement generation's lease")
 	_check(_paint(stale, layer, 100000001, -230000001, PackedByteArray([2, 3, 4, 5])), "other editor makes conflicting local edit")
 	var conflicted: DrawingResult = AtlasCampaignBundle.save(third.campaign, third.registry, third.library, slot)
 	_check(not conflicted.ok and conflicted.code == "STALE_ROOT" and stale.is_dirty(),
@@ -226,10 +271,22 @@ func _failures_and_sparse() -> void:
 	var fresh: AtlasStoreResult = AtlasCampaignBundle.load(slot)
 	_check(fresh.error == OK and fresh.registry.document_at("world", "ground", 0).value.read_pixel(
 		layer, 100000001, -230000001).value == 0xc8374d63, "winning writer remains authoritative")
+	if fresh.error != OK:
+		return
+	var lock: RefCounted = ClassDB.instantiate("DrawingFileLease") as RefCounted
+	_check(lock.call("try_acquire", head_file + ".lock") == OK, "reserve the final pointer publication step")
+	var head_before: PackedByteArray = FileAccess.get_file_as_bytes(head_file)
+	var backup_file: String = AtlasCampaignBundle.backup_path(slot)
+	var backup_before: PackedByteArray = FileAccess.get_file_as_bytes(backup_file)
+	var blocked: DrawingResult = AtlasCampaignBundle.save(fresh.campaign, fresh.registry, fresh.library, slot)
+	_check(blocked.code == "BUSY" and FileAccess.get_file_as_bytes(head_file) == head_before and \
+		FileAccess.get_file_as_bytes(backup_file) == backup_before, "contending writer cannot replace either pointer")
+	lock = null
 	var unchanged: FaultIO = FaultIO.new()
 	var unchanged_result: DrawingResult = AtlasCampaignBundle.save(fresh.campaign, fresh.registry,
 		fresh.library, slot, unchanged)
-	_check(unchanged_result.ok and unchanged.chunk_writes == 0, "unchanged save writes zero chunk files")
+	_check(unchanged_result.ok and unchanged.chunk_writes == 0 and unchanged_result.value["new_manifests"] == 0,
+		"unchanged save writes zero chunk files or document manifests")
 
 
 func _portable_assets_and_fonts() -> void:
@@ -245,6 +302,12 @@ func _portable_assets_and_fonts() -> void:
 	var d1: DrawingDocument = registry.document_at("world", "ground", 1, true).value
 	var raster: String = String(d1.create_layer(DrawingLayerNode.RASTER, "Mountain").value)
 	_check(_paint(d1, raster, -1, 12, PackedByteArray([111, 55, 22, 0])), "D1 alpha-zero pixels at signed chunk border")
+	_check(registry.ensure_detail("world", "ground", 2, 1, 1, 64).ok, "declare semantic-only detail")
+	var d2: DrawingDocument = registry.document_at("world", "ground", 2, true).value
+	var semantic: String = String(d2.create_layer(DrawingLayerNode.OBJECTS, "Symbols").value)
+	var symbol: Dictionary = {"position": Vector2(-4.25, 16.5), "color": Color8(15, 7, 217),
+		"label": "Château", "large_tag": 9007199254740993}
+	_check(d2.add_object(semantic, symbol, "tower").ok, "write typed semantic data without raster tiles")
 	var source: DrawingDocument = DrawingDocument.new("object-source", 16)
 	var source_layer: String = String(source.create_layer(DrawingLayerNode.RASTER, "Object ink").value)
 	_check(_paint(source, source_layer, 2, 5, PackedByteArray([200, 100, 50, 255])), "authored Object source independent of Atlas")
@@ -260,6 +323,9 @@ func _portable_assets_and_fonts() -> void:
 	var placed: DrawingResult = objects.place(String(asset.value), "world", "ground", "D1",
 		Transform2D.IDENTITY)
 	_check(placed.ok, "placed linked Object on authored D1")
+	if placed.ok:
+		_check(objects.set_instance_metadata(placed.value, objects.instance_info(placed.value)["revision"],
+			{"integer_tag": -9007199254740993}).ok, "set exact 64-bit Object placement metadata")
 	var another: DrawingResult = objects.place(String(asset.value), "world", "ground", "D0",
 		Transform2D(0.0, Vector2(24.0, -16.0)))
 	_check(another.ok, "second linked instance references same source on D0")
@@ -281,6 +347,8 @@ func _portable_assets_and_fonts() -> void:
 	_check(moved.library.asset_exists(asset.value), "linked Object source present after move")
 	_check(moved.library.instance_info(placed.value)["source_id"] == asset.value,
 		"portable Object instance still resolves stable source ID")
+	var tag: Variant = moved.library.instance_info(placed.value)["metadata"].get("integer_tag")
+	_check(tag is int and tag == -9007199254740993, "frozen Object index retains exact typed placement metadata")
 	_check(moved.library.instance_info(another.value)["source_id"] == asset.value,
 		"second cross-detail instance retains the published source")
 	_check(moved.registry.document_count() == 0, "moved project starts without decoded documents")
@@ -290,6 +358,10 @@ func _portable_assets_and_fonts() -> void:
 	var title: DrawingResult = moved.registry.document_at("world", "ground", 0)
 	_check(title.ok and title.value.inspect_node(label).text_value == "Village 🏠", "Unicode title survives re-open")
 	_check(moved.registry.document_count() == 2, "only requested documents materialized")
+	var symbols: DrawingResult = moved.registry.document_at("world", "ground", 2)
+	_check(symbols.ok and symbols.value.inspect_node(semantic).objects["tower"] == symbol and
+		not moved.registry.projection("world")[0]["details"][2]["blank"],
+		"semantic-only detail preserves vector, color, Unicode, 64-bit integer and authored status")
 	var saved_again: DrawingResult = AtlasCampaignBundle.save(moved.campaign, moved.registry,
 		moved.library, destination.path_join("Atlas.scn"))
 	_check(saved_again.ok, "moved bundle resaves without reauthoring fonts or documents: " + saved_again.message)
@@ -351,13 +423,13 @@ func _corruption_and_precision() -> void:
 	if loaded.error == OK:
 		var reopened: DrawingResult = loaded.registry.document_at("world", "ground", 0)
 		_check(reopened.ok and reopened.value.read_pixel(layer, x, y).value == 0x00b16317,
-			"exact positive/negative signed projection-edge pixel survives JSON")
+			"exact positive/negative signed projection-edge pixel survives binary persistence")
 	# Current required-native direct publication rejects unsafe pixels *before*
 	# creating an invalid document revision. The prior T-202 witness expected a
 	# non-native edit to succeed here and then demanded a failed Save, which is
 	# no longer the behavior of this production build.
 	var root_path: String = AtlasCampaignBundle.root_path(campaign_file)
-	var published_root: String = FileAccess.get_file_as_string(root_path)
+	var published_root: PackedByteArray = FileAccess.get_file_as_bytes(root_path)
 	var unsafe_x: int = 9007199254740993
 	var unsafe_y: int = -9007199254740993
 	var revision_before: int = doc.revision
@@ -377,7 +449,7 @@ func _corruption_and_precision() -> void:
 	_check(doc.revision == revision_before and doc.is_dirty() == dirty_before
 		and doc.tile_keys(layer) == keys_before,
 		"rejected pixel edit leaves source revision, dirtiness and tiles intact")
-	_check(FileAccess.get_file_as_string(root_path) == published_root,
+	_check(FileAccess.get_file_as_bytes(root_path) == published_root,
 		"rejected pixel edit never updates the campaign root")
 	# Separately exercise the *cold* save boundary with a deliberately invalid
 	# in-memory tile. Public edits can no longer create this state; importing
@@ -393,7 +465,7 @@ func _corruption_and_precision() -> void:
 	_check(not rejected.ok and rejected.code in ["COORD_RANGE", "STALE_SOURCE"],
 		"save rejects corrupted native-unsafe source: %s %s" %
 		[rejected.code, rejected.message])
-	_check(doc.is_dirty() and FileAccess.get_file_as_string(root_path) == published_root,
+	_check(doc.is_dirty() and FileAccess.get_file_as_bytes(root_path) == published_root,
 		"rejected save cannot publish or acknowledge a corrupted raster projection")
 	doc._nodes[layer].tiles.erase(invalid_key)
 	_check(doc.revision == dirty_revision and doc.tile_keys(layer) == keys_before,
@@ -407,9 +479,9 @@ func _corruption_and_precision() -> void:
 		var surviving: DrawingResult = unchanged.registry.document_at("world", "ground", 0)
 		_check(surviving.ok and surviving.value.read_pixel(layer, x, y).value == 0x00b16317,
 			"unsafe edit cannot alter published signed-edge bytes")
-	var root_record: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(AtlasCampaignBundle.root_path(campaign_file)))
+	var root_record: Dictionary = _record(root_path)
 	var gen_path: String = directory.path_join(root_record["index"]["path"])
-	var generation: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(gen_path))
+	var generation: Dictionary = _record(gen_path)
 	var blob_ref: String = generation["blobs"].keys()[0]
 	var blob_path: String = directory.path_join(generation["blobs"][blob_ref]["path"])
 	var content: PackedByteArray = FileAccess.get_file_as_bytes(blob_path)
@@ -422,6 +494,11 @@ func _corruption_and_precision() -> void:
 		rewrite.close()
 	_check(AtlasCampaignBundle.load(campaign_file).error == ERR_FILE_CORRUPT,
 		"single-generation corrupted physical blob fails closed before exposing document")
+	if unchanged.error == OK:
+		var clean_reuse: DrawingResult = AtlasCampaignBundle.save(unchanged.campaign,
+			unchanged.registry, unchanged.library, campaign_file)
+		_check(clean_reuse.code == "CORRUPT_TILE" and FileAccess.get_file_as_bytes(root_path) == published_root,
+			"unchanged manifest reuse cannot bless a different physical chunk digest")
 	_check(DirAccess.remove_absolute(blob_path) == OK,
 		"simulate incomplete copy with missing referenced compressed tile")
 	_check(AtlasCampaignBundle.load(campaign_file).error == ERR_FILE_CORRUPT,
@@ -455,3 +532,60 @@ func _corruption_and_precision() -> void:
 	_check(registry.attach_campaign(campaign).ok and registry.projection("world")[0]["details"][0]["document_id"] == origin,
 		"restoring a map does not regenerate stable DrawingDocument identities")
 	_check(temporary["schema"] == AtlasDrawingRegistry.INDEX_SCHEMA, "original registry snapshot remains independent")
+
+
+func _binary_metadata_contract() -> void:
+	var magic: String = AtlasCampaignBundle.MAGIC
+	var limit: int = AtlasCampaignBundle.MAX_ROOT_BYTES
+	var first: Dictionary = {"z": [4, 3], "a": {2: Vector2(-2, 7), 1: -9007199254740993}}
+	var second: Dictionary = {"a": {1: -9007199254740993, 2: Vector2(-2, 7)}, "z": [4, 3]}
+	var packed: DrawingResult = DrawingBinaryRecord.pack(first, magic, limit)
+	var permuted: DrawingResult = DrawingBinaryRecord.pack(second, magic, limit)
+	_check(packed.ok and permuted.ok and packed.value == permuted.value,
+		"dictionary insertion order produces identical binary bytes and content digests")
+	if not packed.ok:
+		return
+	var exact: DrawingResult = DrawingBinaryRecord.unpack(packed.value, magic, limit)
+	_check(exact.ok and exact.value == first and exact.value["a"][1] is int,
+		"object-free envelope preserves signed integer and nested Variant types")
+	var raw: PackedByteArray = packed.value
+	for field: Dictionary in [
+		{"offset": 0, "code": "FORMAT"}, {"offset": 8, "code": "SCHEMA"},
+		{"offset": 12, "code": "FILE_LIMIT"}, {"offset": 19, "code": "FILE_LIMIT"},
+		{"offset": 20, "code": "FILE_LIMIT"}, {"offset": 24, "code": "CORRUPT_FILE"},
+	]:
+		var invalid: PackedByteArray = raw.duplicate()
+		invalid[field["offset"]] ^= 0xff
+		_check(DrawingBinaryRecord.unpack(invalid, magic, limit).code == field["code"],
+			"reject corrupt binary record header at %d" % field["offset"])
+	_check(not DrawingBinaryRecord.unpack(raw.slice(0, raw.size() - 1), magic, limit).ok,
+		"reject a truncated binary record")
+	var typed_objects: Array[RefCounted] = []
+	_check(not DrawingBinaryRecord.pack({"unsupported": typed_objects}, magic, limit).ok and
+		not DrawingBinaryRecord.pack({"unsupported": RefCounted.new()}, magic, limit).ok,
+		"object instances and typed Object containers cannot enter persistence")
+	_check(not DrawingBinaryRecord.pack({"oversize": "a".repeat(limit)}, magic, limit).ok,
+		"compression cannot bypass the raw metadata budget")
+	_check(not DrawingBundleManifest.parse(raw).ok, "campaign record cannot masquerade as a sparse manifest")
+
+	var slot: String = folder.path_join("NoMigration.scn")
+	var old_path: String = AtlasCampaignBundle.root_path(slot) + ".json"
+	var io: AtlasStoreIO = AtlasStoreIO.new()
+	var json_bytes: PackedByteArray = '{"schema":"atlas-campaign-root-v1"}'.to_utf8_buffer()
+	_check(io.write_bytes(old_path, json_bytes) == OK, "place an unsupported legacy JSON campaign pointer")
+	var campaign: AtlasCampaign = AtlasCampaign.sample()
+	var registry: AtlasDrawingRegistry = AtlasDrawingRegistry.new()
+	_check(AtlasCampaignBundle.load(slot).error == ERR_FILE_UNRECOGNIZED and
+		AtlasCampaignBundle.save(campaign, registry, null, slot).code == "FORMAT" and
+		FileAccess.get_file_as_bytes(old_path) == json_bytes and not FileAccess.file_exists(AtlasCampaignBundle.root_path(slot)),
+		"legacy JSON is rejected in its old filename without creating a replacement")
+	var invalid_path: String = folder.path_join("WrongSchema.scn")
+	_check(io.write_bytes(AtlasCampaignBundle.root_path(invalid_path), raw) == OK and
+		AtlasCampaignBundle.load(invalid_path).error == ERR_FILE_CORRUPT,
+		"valid envelope with the wrong root schema cannot open")
+	var traversal: DrawingResult = DrawingBinaryRecord.pack({"schema": AtlasCampaignBundle.ROOT_SCHEMA,
+		"generation": "sample", "index": {"path": "Drawings/generations/sample/../generation.bin",
+		"sha256": "0".repeat(64)}}, magic, limit)
+	_check(traversal.ok and io.write_bytes(AtlasCampaignBundle.root_path(invalid_path), traversal.value) == OK and
+		AtlasCampaignBundle.load(invalid_path).error == ERR_FILE_CORRUPT,
+		"rehashed root rejects noncanonical traversal before following a reference")

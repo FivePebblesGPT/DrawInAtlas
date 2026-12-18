@@ -27,7 +27,7 @@ class ObjectDocumentationContractTests(unittest.TestCase):
                 for marker in ("DrawingDocument", "Drawings/", "Objects/", "Fonts/", "T-066"):
                     self.assertIn(marker, content)
         self.assertIn('Objects/<asset-id>/vNNNNNN.drawing', WORKFLOW)
-        self.assertIn("Campaign.atlas.json", WORKFLOW)
+        self.assertIn("`Campaign.atlas`", WORKFLOW)
         self.assertIn("AtlasDrawingRegistry", WORKFLOW)
         self.assertIn("AtlasObjectLibrary", WORKFLOW)
         self.assertIn("no tab for each internal document", WORKFLOW)

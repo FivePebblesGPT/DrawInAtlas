@@ -8,16 +8,12 @@ const MAX_FILE_BYTES: int = 134217728
 const MAX_BLOBS: int = 4096
 const BINARY_SCHEMA: String = "drawing-standalone-v2"
 const BINARY_MAGIC: String = "DIADRAW2"
-const BINARY_VERSION: int = 1
-const HEADER_BYTES: int = 56
+const BINARY_VERSION: int = DrawingBinaryRecord.VERSION
 const MAX_DECODED_BYTES: int = 134217728
 
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:
-	var hash: HashingContext = HashingContext.new()
-	hash.start(HashingContext.HASH_SHA256)
-	hash.update(bytes)
-	return hash.finish()
+	return DrawingBinaryRecord.digest(bytes)
 
 
 static func _is_typed_payload(payload: Dictionary) -> bool:
@@ -79,7 +75,7 @@ static func encode(document: DrawingDocument) -> DrawingResult:
 static func decode(payload: Dictionary) -> DrawingResult:
 	if not _is_typed_payload(payload):
 		return DrawingResult.failure("SCHEMA", "Unsupported standalone Drawing file")
-	if not _portable_value(payload):
+	if not DrawingBinaryRecord.is_portable(payload):
 		return DrawingResult.failure("SEMANTIC_LIMIT", "Nonportable binary Drawing metadata")
 	# Optional extent affects only standalone presentation. Reject corruption
 	# before accepting any associated canonical pixel data.
@@ -239,89 +235,22 @@ static func save(document: DrawingDocument, path: String, extra: Dictionary = {}
 	return published
 
 
-static func _portable_value(value: Variant, depth: int = 0) -> bool:
-	# Do not let Variant serialization silently turn Objects/Callables/RIDs
-	# into meaningless identifiers or nulls. Bound recursion for nested metadata.
-	if depth > 64 or typeof(value) in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]:
-		return false
-	if value is Dictionary:
-		if value.get_typed_key_builtin() in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID] or \
-				value.get_typed_value_builtin() in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]:
-			return false
-		for key: Variant in value:
-			if not _portable_value(key, depth + 1) or not _portable_value(value[key], depth + 1):
-				return false
-	elif value is Array:
-		if value.get_typed_builtin() in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]:
-			return false
-		for entry: Variant in value:
-			if not _portable_value(entry, depth + 1):
-				return false
-	return true
-
-
-## Versioned little-endian envelope: magic, version, compression, raw length,
-## stored length, SHA-256 of stored bytes, then one object-free Variant buffer.
-## Compress sparse/deduplicated data together; incompressible data stays raw.
 static func pack_binary(payload: Dictionary) -> DrawingResult:
 	if not _is_typed_payload(payload):
 		return DrawingResult.failure("SCHEMA", "Expected typed binary payload")
-	if not _portable_value(payload):
-		return DrawingResult.failure("SEMANTIC_LIMIT", "Nonportable or excessively nested metadata")
-	var raw: PackedByteArray = var_to_bytes(payload)
-	if raw.is_empty() or raw.size() > MAX_DECODED_BYTES:
-		return DrawingResult.failure("FILE_LIMIT", "Binary Drawing payload exceeds decoded limit")
-	var stored: PackedByteArray = raw.compress(FileAccess.COMPRESSION_ZSTD)
-	var compressed: bool = not stored.is_empty() and stored.size() < raw.size()
-	if not compressed:
-		stored = raw
-	if stored.size() + HEADER_BYTES > MAX_FILE_BYTES:
-		return DrawingResult.failure("FILE_LIMIT", "Binary Drawing file exceeds limit")
-	var header: PackedByteArray = BINARY_MAGIC.to_ascii_buffer()
-	header.resize(HEADER_BYTES)
-	header.encode_u32(8, BINARY_VERSION)
-	header.encode_u32(12, 1 if compressed else 0)
-	header.encode_u32(16, raw.size())
-	header.encode_u32(20, stored.size())
-	var digest: PackedByteArray = _digest(stored)
-	for index: int in range(32):
-		header[24 + index] = digest[index]
-	header.append_array(stored)
-	return DrawingResult.success(header)
+	return DrawingBinaryRecord.pack(payload, BINARY_MAGIC, MAX_FILE_BYTES, false)
 
 
 ## Decode the same bounded bytes used by filesystem and authenticated Object
 ## consumers. Reject unsupported formats without attempting text decoding.
 static func parse_payload(bytes: PackedByteArray, decoded_limit: int = MAX_DECODED_BYTES) -> DrawingResult:
-	if bytes.is_empty() or bytes.size() > mini(MAX_FILE_BYTES, decoded_limit):
-		return DrawingResult.failure("FILE_LIMIT", "Drawing file is empty or exceeds limit")
-	if bytes.slice(0, 8) != BINARY_MAGIC.to_ascii_buffer():
-		return DrawingResult.failure("FORMAT", "Expected a binary .drawing file (DIADRAW2)")
-	if bytes.size() < HEADER_BYTES:
-		return DrawingResult.failure("FILE", "Truncated binary Drawing header")
-	if bytes.decode_u32(8) != BINARY_VERSION:
-		return DrawingResult.failure("SCHEMA", "Unsupported binary Drawing version")
-	var compression: int = bytes.decode_u32(12)
-	var raw_size: int = bytes.decode_u32(16)
-	var stored_size: int = bytes.decode_u32(20)
-	if compression not in [0, 1] or raw_size <= 0 or raw_size > mini(MAX_DECODED_BYTES, decoded_limit) or \
-			stored_size <= 0 or stored_size != bytes.size() - HEADER_BYTES or \
-			(compression == 0 and stored_size != raw_size):
-		return DrawingResult.failure("FILE_LIMIT", "Invalid binary Drawing lengths or compression")
-	var stored: PackedByteArray = bytes.slice(HEADER_BYTES)
-	if _digest(stored) != bytes.slice(24, HEADER_BYTES):
-		return DrawingResult.failure("CORRUPT_FILE", "Binary Drawing checksum mismatch")
-	var raw: PackedByteArray = stored.decompress(raw_size, FileAccess.COMPRESSION_ZSTD) if compression == 1 else stored
-	if raw.size() != raw_size:
-		return DrawingResult.failure("CORRUPT_FILE", "Binary Drawing decompression failed")
-	# Godot's Variant decoder can consume one value and ignore a suffix.
-	# The envelope represents exactly one value, never concatenated records.
-	if raw.decode_var_size(0) != raw.size():
-		return DrawingResult.failure("CORRUPT_FILE", "Invalid or trailing binary Variant bytes")
-	var payload: Variant = bytes_to_var(raw)
-	if not payload is Dictionary or not _is_typed_payload(payload) or not _portable_value(payload):
+	var envelope: DrawingResult = DrawingBinaryRecord.unpack(bytes, BINARY_MAGIC,
+		mini(MAX_DECODED_BYTES, decoded_limit))
+	if not envelope.ok:
+		return envelope
+	if not _is_typed_payload(envelope.value):
 		return DrawingResult.failure("SCHEMA", "Invalid binary Drawing payload")
-	return DrawingResult.success(payload)
+	return envelope
 
 
 ## Cost of a validated envelope, including repeated tile references that can

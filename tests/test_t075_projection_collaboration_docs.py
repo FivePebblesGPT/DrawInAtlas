@@ -77,15 +77,15 @@ class ProjectionCollaborationDocumentationTests(unittest.TestCase):
 
     def test_generation_storage_not_single_file_save(self) -> None:
         bundle = source("scripts/persistence/campaign_bundle.gd")
-        for marker in ('".atlas.json"', '"campaign.scn"'):
+        for marker in ('".atlas"', '"campaign.scn"'):
             self.assertIn(marker, bundle)
         for name in ("TOKEN_WORKFLOW.md", "FOG_WORKFLOW.md",
                      "ROLE_FILTERED_REPLICATION.md"):
             with self.subTest(page=name):
                 self.assertIn("campaign.scn", CONTENTS[name])
                 self.assertIn("legacy", CONTENTS[name].lower())
-        self.assertIn("Campaign.atlas.json", CONTENTS["TOKEN_WORKFLOW.md"])
-        self.assertIn("Campaign.atlas.json", CONTENTS["FOG_WORKFLOW.md"])
+        self.assertIn("`Campaign.atlas`", CONTENTS["TOKEN_WORKFLOW.md"])
+        self.assertIn("`Campaign.atlas`", CONTENTS["FOG_WORKFLOW.md"])
 
     def test_no_privacy_grant_from_preview_or_edit_visibility(self) -> None:
         projection = CONTENTS["PLAYER_PROJECTION_CONTRACT.md"]

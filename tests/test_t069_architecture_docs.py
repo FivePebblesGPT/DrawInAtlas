@@ -79,7 +79,7 @@ class ArchitectureDocsTests(unittest.TestCase):
 
     def test_save_migration_and_unimplemented_boundaries_are_explicit(self) -> None:
         model = self.pages["DATA_MODEL.md"]
-        self.assertIn("Campaign.atlas.json", model)
+        self.assertRegex(model, r"Campaign\.atlas\s+current")
         self.assertIn(".zst", model)
         self.assertIn("historical", model.lower())
         self.assertIn("no historical user-save migration", model.lower())

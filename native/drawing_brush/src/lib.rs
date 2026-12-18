@@ -1,6 +1,7 @@
 //! Versioned Hokusai preset stroke transactions and native tile editing.
 //! The T-148 tile store is implemented independently; production Canvas still
 //! uses its transitional GDScript source adapter pending the T-149 cutover.
+mod file_lease;
 mod native_tiles;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;

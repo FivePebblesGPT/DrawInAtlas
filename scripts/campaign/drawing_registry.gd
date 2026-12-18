@@ -14,6 +14,7 @@ var _documents: Dictionary[String, DrawingDocument] = {}
 var _ids: Dictionary[String, bool] = {}
 ## Immutable manifest references from the last published campaign generation.
 var _persistent_refs: Dictionary = {}
+var _persistent_blobs: Dictionary = {}
 ## Optimistic root-generation lease; protects against concurrent saves.
 var _loaded_root_digest: String = ""
 ## Called only for a first read of an authored saved detail.
@@ -314,35 +315,34 @@ func export_index() -> Dictionary:
 		"maps": saved}
 
 
-static func _integral(value: Variant, minimum: int, maximum: int) -> bool:
-	return (value is int or value is float) and is_finite(float(value)) \
-		and float(value) >= float(minimum) and float(value) <= float(maximum) \
-		and floorf(float(value)) == float(value)
+static func _integer_in_range(value: Variant, minimum: int, maximum: int) -> bool:
+	return value is int and value >= minimum and value <= maximum
 
 
 static func from_index(index: Dictionary, campaign: AtlasCampaign) -> DrawingResult:
 	if campaign == null or index.get("schema") != INDEX_SCHEMA \
-			or index.get("world_ticks_per_unit") != AtlasWorldSpace.TICKS_PER_UNIT \
+			or not index.get("world_ticks_per_unit") is int \
+			or index["world_ticks_per_unit"] != AtlasWorldSpace.TICKS_PER_UNIT \
 			or not index.get("maps") is Array or index["maps"].size() > MAX_MAPS:
 		return DrawingResult.failure("INDEX", "Invalid Drawing index header")
 	var registry: AtlasDrawingRegistry = AtlasDrawingRegistry.new()
 	var seen_maps: Dictionary = {}
 	for saved_map: Variant in index["maps"]:
-		if not saved_map is Dictionary or not saved_map.get("floors") is Array \
+		if not saved_map is Dictionary or not saved_map.get("id") is String or not saved_map.get("floors") is Array \
 				or saved_map["floors"].size() > MAX_FLOORS:
 			return DrawingResult.failure("INDEX", "Invalid map record")
-		var map_id: String = str(saved_map.get("id", ""))
+		var map_id: String = saved_map["id"]
 		if not DrawingDocument.valid_identifier(map_id) or seen_maps.has(map_id) or campaign.get_map(map_id) == null:
 			return DrawingResult.failure("INDEX", "Duplicate or unknown map ID")
 		seen_maps[map_id] = true
 		var floors: Array[Dictionary] = []
 		var seen_floors: Dictionary = {}
 		for floor: Variant in saved_map["floors"]:
-			if not floor is Dictionary or not floor.get("details") is Array \
+			if not floor is Dictionary or not floor.get("id") is String or not floor.get("details") is Array \
 					or floor["details"].size() > MAX_DETAIL + 1 or not floor.get("name") is String \
 					or not floor.get("visible") is bool:
 				return DrawingResult.failure("INDEX", "Invalid floor record")
-			var floor_id: String = str(floor.get("id", ""))
+			var floor_id: String = floor["id"]
 			if seen_floors.has(floor_id) or campaign.get_map(map_id).floor_by_id(floor_id) == null:
 				return DrawingResult.failure("INDEX", "Unknown or duplicate floor")
 			seen_floors[floor_id] = true
@@ -356,27 +356,18 @@ static func from_index(index: Dictionary, campaign: AtlasCampaign) -> DrawingRes
 				var num: Variant = detail.get("num")
 				var den: Variant = detail.get("den")
 				var stride: Variant = detail.get("stride")
-				if not _integral(level, 0, MAX_DETAIL) or not id is String \
-						or not _integral(num, 1, AtlasWorldSpace.MAX_DENSITY) \
-						or not _integral(den, 1, AtlasWorldSpace.MAX_DENSITY) \
-						or not _integral(stride, 1, MAX_STRIDE):
+				if not _integer_in_range(level, 0, MAX_DETAIL) or not id is String \
+						or not _integer_in_range(num, 1, AtlasWorldSpace.MAX_DENSITY) \
+						or not _integer_in_range(den, 1, AtlasWorldSpace.MAX_DENSITY) \
+						or not _integer_in_range(stride, 1, MAX_STRIDE):
 					return DrawingResult.failure("INDEX", "Invalid detail scalar")
-				level = int(level)
-				num = int(num)
-				den = int(den)
-				stride = int(stride)
 				if levels.has(level) or detail.get("id") != "D%d" % level \
 						or not DrawingDocument.valid_identifier(id) or registry._ids.has(id) \
 						or not detail.get("visible") is bool:
 					return DrawingResult.failure("INDEX", "Invalid detail identity")
 				levels[level] = true
 				registry._ids[id] = true
-				var normalized: Dictionary = detail.duplicate(true)
-				normalized["level"] = level
-				normalized["num"] = num
-				normalized["den"] = den
-				normalized["stride"] = stride
-				details.append(normalized)
+				details.append(detail.duplicate(true))
 			if not levels.has(0):
 				return DrawingResult.failure("INDEX", "Missing D0")
 			details.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["level"] < b["level"])

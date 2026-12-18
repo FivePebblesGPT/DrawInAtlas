@@ -115,9 +115,8 @@ func _run() -> void:
 	editor.select_layer(id)
 	editor.layer_panel._rename("Renamed Objects")
 	editor._on_save()
-	var basename: String = editor.save_path.trim_suffix(".scn")
-	var head: String = basename + ".atlas.json"
-	var backup: String = basename + ".atlas.bak.json"
+	var head: String = AtlasCampaignBundle.root_path(editor.save_path)
+	var backup: String = AtlasCampaignBundle.backup_path(editor.save_path)
 	_check(FileAccess.file_exists(ProjectSettings.globalize_path(backup)),
 		"second portable generation retains an independently recoverable pointer")
 	_corrupt(head)

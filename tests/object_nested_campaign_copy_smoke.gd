@@ -183,6 +183,18 @@ func _run() -> void:
 	_check(not stopped.ok and stopped.code == "COPY_CANCELLED" and \
 			not DirAccess.dir_exists_absolute(halted.get_base_dir()),
 		"mid-copy fault rejects all staged components, without exposing destination")
+	var source_backup: String = AtlasCampaignBundle.backup_path(source_path)
+	var old_backup: PackedByteArray = FileAccess.get_file_as_bytes(source_backup)
+	var storage: AtlasStoreIO = AtlasStoreIO.new()
+	var change_backup: Callable = func(component: String, _target: String) -> bool:
+		if component == source_backup:
+			return storage.write_bytes(source_backup, FileAccess.get_file_as_bytes(source_root)) == OK
+		return true
+	var changed_target: String = folder.path_join("backup-changed/Copy.scn")
+	var changed_backup: DrawingResult = AtlasCampaignCopy.copy_portable(source_path, changed_target, change_backup)
+	_check(changed_backup.code == "COPY_VERIFY" and not DirAccess.dir_exists_absolute(changed_target.get_base_dir()),
+		"copy refuses a substituted backup even when the replacement independently opens")
+	_check(storage.write_bytes(source_backup, old_backup) == OK, "restore exact previous pointer")
 	var symlink_dir: String = original.path_join("Drawings/user-controlled-link")
 	var drawing_directory: DirAccess = DirAccess.open(original.path_join("Drawings"))
 	var linked: Error = drawing_directory.create_link(original, symlink_dir)
@@ -197,7 +209,7 @@ func _run() -> void:
 	var root_corruption: String = folder.path_join("corrupt/Copy.scn")
 	var source_bytes: PackedByteArray = FileAccess.get_file_as_bytes(source_root)
 	var changed: FileAccess = FileAccess.open(source_root, FileAccess.WRITE)
-	changed.store_string("{not valid JSON")
+	changed.store_string("invalid campaign envelope")
 	changed.close()
 	var corrupt: DrawingResult = AtlasCampaignCopy.copy_portable(source_path, root_corruption)
 	_check(not corrupt.ok and corrupt.code == "COPY_SOURCE" and \

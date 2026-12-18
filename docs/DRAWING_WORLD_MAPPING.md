@@ -20,7 +20,7 @@ Object Assets are not map-background DrawingDocuments. `visible_placements(libra
 
 ## Logical persistence boundary and tests
 
-`export_index()` is a versioned, format-neutral, JSON-safe mapping index, and `from_index(index, campaign)` validates map/floor/document uniqueness, D0 existence, ordering, per-document density, stride, IDs and visibility. It accepts only finite integral JSON numeric fields; duplicate IDs, malformed detail levels and incompatible opened documents fail closed. It is **not yet the production save format**. T-066 will publish the campaign, sibling `Drawings/` manifests/chunks, `Objects/` and fonts as one crash-safe generation. The T-061 combined save test explicitly writes a temporary campaign `.scn`, an index `.json`, an exact `.drawing` file and Object Asset data side by side, then reloads them to verify stable identities and far-world bytes. The fixture does not claim atomic publication/recovery.
+`export_index()` produces a typed mapping record; `from_index(index, campaign)` validates map/floor/document uniqueness, D0 existence, ordering, integer density and stride, IDs and visibility. T-330 stores this record as `registry.bin` in the [campaign generation](DRAWING_STORAGE_CONTRACT.md). The T-061 combined fixture also exercises the registry independently with a temporary `.scn`, a binary index, a `.drawing` file and Object Asset data, then verifies stable identities and far-world bytes.
 
 Verification commands:
 

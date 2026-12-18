@@ -18,25 +18,25 @@
 
 `AtlasMapDocument` and `AtlasFloor` still exist as Atlas map/navigation metadata and as legacy native scene fields. `AtlasRasterLayer`/`AtlasInkLayer` and the `AtlasCampaignStore` native `.scn` codec are compatibility and regression-test paths, **not** a claim that the canonical Painting tool writes into those legacy layers. The removed palette-cell `AtlasTerrainLayer` and `TILES` discriminator are not supported artwork authoring targets. No per-hex or recursively parent-owned drawing document graph exists.
 
-## Current portable project format (T-066)
+## Current portable project format (T-066 / T-330)
 
 ```text
 Project/
-  Campaign.atlas.json            current atomically published root pointer
-  Campaign.atlas.bak.json        independently checked previous root pointer
+  Campaign.atlas                 current atomically published root pointer
+  Campaign.atlas.bak             independently checked previous root pointer
   Drawings/
-    generations/<generation-id>/generation.json   generation index
+    generations/<generation-id>/generation.bin    generation index
     generations/<generation-id>/campaign.scn       Atlas-native metadata, not all raster pixels
-    generations/<generation-id>/registry.json      map/floor/detail -> DrawingDocument
-    generations/<generation-id>/objects.json       linked instances + version refs
-    manifests/<document-id>/<hash>.json            immutable sparse layer/tree manifest
+    generations/<generation-id>/registry.bin       map/floor/detail -> DrawingDocument
+    generations/<generation-id>/objects.bin         linked instances + version refs
+    manifests/<document-id>/<hash>.bin             immutable sparse layer/tree manifest
     chunks/<prefix>/<digest>.zst                   compressed straight RGBA8 pixels
   Objects/<asset-id>/vNNNNNN.drawing               immutable published source versions
   Fonts/<licensed-font-id>.ttf
   Fonts/OFL-1.1.txt
 ```
 
-The editor may accept a `Campaign.scn` logical path when invoking Save, but its **authoritative result** is the `.atlas.json` root and referenced versioned project directory. It validates relative paths, hashes, metadata and source/font files before promoting a root generation, retains a previous valid root for recovery and lazily decodes sparse raster tiles. Exact RGBA8 includes hidden RGB behind zero alpha; signed tile addresses are preserved even beyond JSON float precision using decimal strings. Old `.scn` single-file saves remain a historical codec; there is **no historical user-save migration requirement**. Copy the complete enclosing project directory, not only a root pointer. Atomic rename tests are not a laboratory guarantee about power failure on every filesystem.
+The editor accepts a `Campaign.scn` logical path when invoking Save. Its authoritative result is the binary `.atlas` root and referenced versioned project directory. It validates relative paths, hashes, metadata and source/font files before promoting a root generation, retains a previous valid root for recovery, and lazily decodes sparse raster tiles. Exact RGBA8 includes hidden RGB behind zero alpha. Binary manifests use signed integer tile addresses. Copy the complete enclosing project directory, not only a root pointer. There is no historical user-save migration.
 
 **Unfixed optimization choices:** the existing per-document tile stride is versioned; T-067 measured 256, 512, 1024, 2048 and recommends **512 as a future default**, but current files are not automatically retiled. Per-file compressed blobs are deployed; immutable indexed packs are a recommendation, **not** a shipped writer. The optimized GDScript compositor is implemented; T-068 native backend selection remains In Progress. See [storage benchmark](DRAWING_CHUNK_GEOMETRY_BENCHMARK.md) and [CPU benchmark](DRAWING_CPU_RASTER_BENCHMARK.md).
 

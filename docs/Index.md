@@ -1,10 +1,11 @@
-**2026-12-18 — binary-only `.drawing` files:** [T-329 is Done](Tickets/T-329.md).
-Standalone Drawing and portable and registry-owned Object revisions share the
-binary codec. The old T-110 JSON fixture is superseded by strict binary source
-authorization coverage. All 46 desktop CI checks passed in local replay.
-[T-330](Tickets/T-330.md) (campaign records) is now
-Ready; [T-332](Tickets/T-332.md) (preferences) remains Ready. T-331, T-333 and
-T-334 remain Blocked. T-250 remains Manual Review pending owner approval.
+**2026-12-18 — binary campaign records:** [T-330 is Done](Tickets/T-330.md).
+The campaign root, backup, generation indexes, frozen registries and sparse
+manifests are binary, with checked recovery and a native publication lease.
+All 46 desktop CI steps passed locally. [T-329](Tickets/T-329.md) already
+made standalone and Object `.drawing` files binary-only.
+[T-331](Tickets/T-331.md) (transitional Object index) is now Ready; [T-332](Tickets/T-332.md)
+(preferences) remains Ready. T-333 and T-334 remain Blocked. T-250 remains
+Manual Review pending owner approval.
 
 **2026-11-27 PR #24 CI checkpoint:** [Regression fixture reconciliation](Tickets/T-106.md#2026-11-27--pr-24-regression-fixture-reconciliation) addresses the hosted T-120/T-110/T-148 failures on `7c53e17`; T-180 stopped at the same T-148 assertion. Fresh hosted validation is pending; T-106/T-148/T-180 remain In Progress and T-250 remains Manual Review.
 
@@ -656,8 +657,9 @@ Other feature/product tickets remain valid; no unrelated approval is assumed.
 
 | Ticket | Status | Scope / next gate | Hard dependencies |
 | --- | --- | --- | --- |
-| [T-330 · Replace sparse Drawing manifests and Atlas generation records with binary](Tickets/T-330.md) | Ready | Binary root/backup, generations, indexes and sparse manifests; preserve atomic recovery. | [T-066](Tickets/T-066.md), [T-329](Tickets/T-329.md) |
+| [T-331 · Eliminate transitional Object-index JSON persistence](Tickets/T-331.md) | Ready | Remove or replace transitional sidecar; keep a single authority and portable copies. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md) |
 | [T-332 · Replace application preference JSON files with native configuration](Tickets/T-332.md) | Ready | Native dock/preferences/recent colors/Object root persistence. | [T-078](Tickets/T-078.md) |
+| [T-330 · Replace sparse Drawing manifests and Atlas generation records with binary](Tickets/T-330.md) | Done | [144 campaign, 48 Copy, native Save/Open and complete local CI](evidence/T-330-2026-12-18-binary-campaign-records.md). | [T-066](Tickets/T-066.md), [T-329](Tickets/T-329.md) |
 | [T-329 · Make standalone and registry-owned Drawing files binary-only](Tickets/T-329.md) | Done | [One binary codec; exact source authorization and campaign Object-font verification](evidence/T-329-2026-12-18-binary-drawing-only.md). | [T-310](Tickets/T-310.md), [T-315](Tickets/T-315.md) |
 | [T-302 · Expose standalone Bucket tool](Tickets/T-302.md) | Done | Shared Bucket toolbar and bounded fill; standalone/Atlas native pointer witnesses and visual inspection passed. | [T-052](Tickets/T-052.md), [T-053](Tickets/T-053.md) |
 | [T-303 · Add raster Shapes tool and contextual options](Tickets/T-303.md) | Done | Shared Rectangle/Ellipse/Polygon, fill/stroke, FG/BG and width; native pointer, history and visual witnesses passed. | [T-052](Tickets/T-052.md), [T-053](Tickets/T-053.md) |
@@ -760,7 +762,6 @@ T-096 is blocked on T-149 because the pending native source/preview path would i
 
 | Ticket | Status | Scope / next gate | Hard dependencies |
 | --- | --- | --- | --- |
-| [T-331 · Eliminate transitional Object-index JSON persistence](Tickets/T-331.md) | Blocked | Remove or replace transitional sidecar; keep a single authority and portable copies. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md) |
 | [T-333 · Audit and verify binary-only application persistence](Tickets/T-333.md) | Blocked | No-JSON persistence audit and exact-head native/offline/hosted validation before PR finalization. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md), [T-331](Tickets/T-331.md), [T-332](Tickets/T-332.md) |
 | [T-334 · Plan repository-wide legacy and unused code removal](Tickets/T-334.md) | Blocked | Deferred reachability audit and bounded cleanup plan; no deletions yet. | [T-333](Tickets/T-333.md), [T-150](Tickets/T-150.md) |
 

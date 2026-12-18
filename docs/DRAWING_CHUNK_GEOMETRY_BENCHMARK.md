@@ -1,5 +1,9 @@
 # T-067 — Drawing sparse chunk geometry and packing benchmark
 
+**Current implementation:** [T-330](Tickets/T-330.md) replaces the original
+JSON manifests with `drawing-sparse-manifest-v2` binary metadata; it retains
+the recorded stride for each document and the individual `.zst` chunk layout.
+
 **Run:** 2026-11-02, `aidev`, Godot **4.8.beta2** (`cafc17a19`), Linux 6.18.57 x86_64, container/overlayfs, **AMD EPYC 9V74** (5 visible vCPUs), **5.8 GiB** memory, Zstandard 1.5.7, 4 KiB filesystem blocks. The software upload probe used **Mesa 25.0.7 llvmpipe** OpenGL compatibility rendering in Xvfb, *not* a discrete GPU. Native Windows, physical-drive power loss and real GPU VRAM were not measurable here. CPU scheduling, OS page cache and overlayfs make timings machine-dependent; these are samples, not performance guarantees.
 
 **Decision: prefer 512×512 for *new* generic Drawing documents in the next storage-default implementation, and a content-addressed, immutable, shared **segmented** pack + validated index as the physical-layout direction.** Retain the already shipped `drawing-sparse-manifest-v1` and its recorded per-document strides; **do not silently retile an existing saved document**. `AtlasDrawingRegistry` and `DrawingDocument` currently default to 256 and T-066 currently writes individual `.zst` files. This research ticket **does not claim the future 512 default or pack writer is deployed**. Changing those defaults and implementing pack publication requires separate implementation, atomic-generation recovery tests and a Windows validation pass. Keep the current proven T-066 writer until that work is complete.

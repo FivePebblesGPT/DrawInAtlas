@@ -99,10 +99,10 @@ static func copy_portable(source_path: String, destination_path: String,
 	if not FileAccess.file_exists(source_root) or \
 			not AtlasObjectLibrary._portable_path_has_no_links(source_root):
 		return DrawingResult.failure("COPY_SOURCE", "Source has no safe portable root")
-	var original_hash: String = FileAccess.get_sha256(source_root)
 	var loaded: AtlasStoreResult = AtlasCampaignBundle.load(source)
 	if loaded.error != OK or loaded.recovered:
 		return DrawingResult.failure("COPY_SOURCE", "Source's current generation is not fully valid")
+	var original_hash: String = loaded.registry._loaded_root_digest
 	# A newer transitional Objects index represents unsaved campaign changes.
 	# Do not ship it as if it belonged to the last authoritative generation.
 	var object_index: String = source_dir.path_join("Objects").path_join(
@@ -115,10 +115,11 @@ static func copy_portable(source_path: String, destination_path: String,
 		if not parsed_objects is Dictionary or parsed_objects != current_objects:
 			return DrawingResult.failure("STALE_OBJECTS", "Save the modified Object registry into a campaign generation first")
 	var source_backup: String = AtlasCampaignBundle.backup_path(source)
-	if FileAccess.file_exists(source_backup):
-		if not AtlasObjectLibrary._portable_path_has_no_links(source_backup) or \
-				AtlasCampaignBundle._load_one(source, source_backup, AtlasStoreIO.new()).error != OK:
-			return DrawingResult.failure("COPY_BACKUP", "Source's previous generation is incomplete")
+	var backup: DrawingResult = AtlasCampaignBundle._read_pointer(source_backup)
+	if not backup.ok or (backup.value["present"] and AtlasCampaignBundle._load_pointer(
+			source, source_backup, backup, AtlasStoreIO.new()).error != OK):
+		return DrawingResult.failure("COPY_BACKUP", "Source's previous generation is incomplete")
+	var backup_hash: String = backup.value["digest"]
 	var stage: String = dest_parent.path_join(".atlas-copy-" + DrawingDocument.new_id())
 	if DirAccess.dir_exists_absolute(stage) or DirAccess.make_dir_absolute(stage) != OK:
 		return DrawingResult.failure("COPY_STAGE", "Cannot reserve a fresh project staging folder")
@@ -147,19 +148,19 @@ static func copy_portable(source_path: String, destination_path: String,
 	if copied.ok:
 		copied = _copy_file(source_root, AtlasCampaignBundle.root_path(staged_path),
 			counters, before_file)
-	if copied.ok and FileAccess.file_exists(source_backup):
+	if copied.ok and not backup_hash.is_empty():
 		copied = _copy_file(source_backup, AtlasCampaignBundle.backup_path(staged_path),
 			counters, before_file)
 	if copied.ok:
 		var verified: AtlasStoreResult = AtlasCampaignBundle.load(staged_path)
-		if verified.error != OK or verified.recovered or verified.generation != loaded.generation:
+		if verified.error != OK or verified.recovered or verified.registry._loaded_root_digest != original_hash:
 			copied = DrawingResult.failure("COPY_VERIFY", "Staged project generation did not validate")
-		elif FileAccess.file_exists(source_backup) and \
-				AtlasCampaignBundle._load_one(staged_path,
-					AtlasCampaignBundle.backup_path(staged_path), AtlasStoreIO.new()).error != OK:
+		elif not backup_hash.is_empty() and FileAccess.get_sha256(AtlasCampaignBundle.backup_path(staged_path)) != backup_hash:
 			copied = DrawingResult.failure("COPY_VERIFY", "Staged backup generation did not validate")
 		elif FileAccess.get_sha256(source_root) != original_hash:
 			copied = DrawingResult.failure("STALE_ROOT", "Source root changed during project copy")
+		elif not _same_backup(source_backup, backup_hash):
+			copied = DrawingResult.failure("STALE_ROOT", "Source backup changed during project copy")
 		elif DirAccess.dir_exists_absolute(dest_dir) or FileAccess.file_exists(dest_dir) or \
 				DirAccess.rename_absolute(stage, dest_dir) != OK:
 			copied = DrawingResult.failure("COPY_PUBLISH", "Destination appeared or could not be published")
@@ -168,3 +169,8 @@ static func copy_portable(source_path: String, destination_path: String,
 		return copied
 	return DrawingResult.success({"generation": loaded.generation,
 		"files": counters["files"], "bytes": counters["bytes"]})
+
+
+static func _same_backup(path: String, expected: String) -> bool:
+	var current: DrawingResult = AtlasCampaignBundle._read_pointer(path)
+	return current.ok and current.value["digest"] == expected

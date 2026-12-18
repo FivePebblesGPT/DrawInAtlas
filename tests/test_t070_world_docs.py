@@ -127,7 +127,7 @@ class WorldNavigationDocsTests(unittest.TestCase):
         for name in ("MAPS_AND_GRIDS.md", "AUTHORED_LOCAL_DETAIL.md", "LINKED_MAPS.md"):
             current = self.pages[name].split("### Historical", 1)[0]
             with self.subTest(page=name):
-                self.assertIn("Campaign.atlas.json", current) if name != "AUTHORED_LOCAL_DETAIL.md" else self.assertIn("multi-file", current)
+                self.assertIn("`Campaign.atlas`", current) if name != "AUTHORED_LOCAL_DETAIL.md" else self.assertIn("multi-file", current)
                 self.assertIn(".scn", current)
                 self.assertRegex(current.lower(), r"(historical|legacy)")
 

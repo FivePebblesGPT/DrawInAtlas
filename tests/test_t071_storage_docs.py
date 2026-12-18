@@ -57,13 +57,13 @@ class StorageDocsContractTests(unittest.TestCase):
         bundle = (ROOT / "scripts/persistence/campaign_bundle.gd").read_text()
         manifest = (ROOT / "addons/drawing/bundle_manifest.gd").read_text()
         chunk = (ROOT / "addons/drawing/chunk_store.gd").read_text()
-        for needle in ("atlas-campaign-root-v1", "atlas-campaign-generation-v1",
-                       "drawing-sparse-manifest-v1", "Campaign.atlas.json",
-                       "Campaign.atlas.bak.json", "generation.json", ".zst"):
+        for needle in ("atlas-campaign-root-v2", "atlas-campaign-generation-v2",
+                       "drawing-sparse-manifest-v2", "Campaign.atlas",
+                       "Campaign.atlas.bak", "generation.bin", ".zst"):
             self.assertIn(needle, contract)
-        self.assertIn('const ROOT_SCHEMA: String = "atlas-campaign-root-v1"', bundle)
-        self.assertIn('const GENERATION_SCHEMA: String = "atlas-campaign-generation-v1"', bundle)
-        self.assertIn('const SCHEMA: String = "drawing-sparse-manifest-v1"', manifest)
+        self.assertIn('const ROOT_SCHEMA: String = "atlas-campaign-root-v2"', bundle)
+        self.assertIn('const GENERATION_SCHEMA: String = "atlas-campaign-generation-v2"', bundle)
+        self.assertIn('const SCHEMA: String = "drawing-sparse-manifest-v2"', manifest)
         self.assertIn('"Drawings/chunks/%s/%s.zst"', chunk)
         for source in ("scripts/campaign/drawing_registry.gd", "scripts/persistence/campaign_bundle.gd",
                        "addons/drawing/raster_import.gd", "addons/drawing/bundle_manifest.gd",
@@ -88,9 +88,10 @@ class StorageDocsContractTests(unittest.TestCase):
         contract = self.pages["DRAWING_STORAGE_CONTRACT.md"]
         manifest = (ROOT / "addons/drawing/bundle_manifest.gd").read_text()
         for needle in ("RGBA8", "hidden RGB", "SHA-256", "9007199254740993",
-                       "-9007199254740993", "decimal", "lazily"):
+                       "-9007199254740993", "integer", "lazily"):
             self.assertIn(needle.lower(), contract.lower())
-        self.assertIn('chunk["coord"] = [str(coords[0]), str(coords[1])]', manifest)
+        self.assertIn("DrawingBinaryRecord.pack", manifest)
+        self.assertNotIn("JSON.", manifest)
         self.assertIn("DrawingRasterTile.digest_rgba8", (ROOT / "addons/drawing/chunk_store.gd").read_text())
 
     def test_failure_matrix_has_reproducible_oracle(self) -> None:
