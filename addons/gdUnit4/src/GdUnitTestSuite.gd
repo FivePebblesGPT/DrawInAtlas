@@ -1,3 +1,6 @@
+@icon("res://addons/gdUnit4/src/ui/settings/logo.png")
+class_name GdUnitTestSuite
+extends Node  # gdstyle:ignore-file=quality/max-public-methods
 ## The main class for all GdUnit test suites[br]
 ## This class is the main class to implement your unit tests[br]
 ## You have to extend and implement your test cases as described[br]
@@ -9,9 +12,6 @@
 ##       assert_that("value").is_equal("value")
 ## [/codeblock]
 ## @tutorial:  https://mikeschulze.github.io/gdUnit4/faq/test-suite/
-@icon("res://addons/gdUnit4/src/ui/settings/logo.png")
-class_name GdUnitTestSuite
-extends Node  # gdstyle:ignore-file=quality/max-public-methods
 
 ## do return a default value for primitive types or null
 const RETURN_DEFAULTS = GdUnitMock.RETURN_DEFAULTS
@@ -104,26 +104,37 @@ func auto_free(obj: Variant) -> Variant:
 	return execution_context.register_auto_free(obj)
 
 
-## Saves the current project settings into the active execution context.[br]
+## Takes a snapshot of the current project settings into the active execution context.[br]
 ## Useful when the "Auto Save Project Settings" setting is disabled and a test needs settings isolation on demand.[br]
+## Has no effect and pushes an error while the setting is enabled, the settings are then already saved and restored automatically.[br]
 ## [br]
 ## Call this in [code]before()[/code]/[code]before_test()[/code] to snapshot the settings a test
 ## is about to change, to restore see [method restore_project_settings].
-func save_project_settings() -> void:
+func snapshot_project_settings() -> void:
 	var execution_context := GdUnitExecutionContext.current()
-	if execution_context == null:
+	if execution_context == null or __ignore_on_project_settings_auto_save("snapshot_project_settings"):
 		return
-	execution_context.save_project_settings()
+	execution_context.snapshot_project_settings(true)
 
 
-## Restores the project settings previously captured by [method save_project_settings].[br]
+## Restores the project settings previously captured by [method snapshot_project_settings].[br]
+## [br]
+## Has no effect and pushes an error while the "Auto Save Project Settings" setting is enabled.[br]
 ## [br]
 ## Call this in [code]after()[/code]/[code]after_test()[/code] to undo any settings a test changed.
 func restore_project_settings() -> void:
 	var execution_context := GdUnitExecutionContext.current()
-	if execution_context == null:
+	if execution_context == null or __ignore_on_project_settings_auto_save("restore_project_settings"):
 		return
 	execution_context.restore_project_settings()
+
+
+func __ignore_on_project_settings_auto_save(function_name: String) -> bool:
+	if not GdUnitSettings.is_project_settings_auto_save():
+		return false
+	push_error("'%s()' has no effect while 'Auto Save Project Settings' is enabled, the project settings are already saved and restored automatically."
+		% function_name)
+	return true
 
 
 @warning_ignore("native_method_override")
