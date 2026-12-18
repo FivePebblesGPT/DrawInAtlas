@@ -15,7 +15,7 @@ class RequiredNativeSelectionCiTests(unittest.TestCase):
 
     def test_rust_and_native_import_precede_selection_and_contours(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("toolchain: 1.99.1", workflow)
+        self.assertIn("./.github/actions/setup-godot-ci", workflow)
         self.assertIn("make build TOOLCHAIN=system", workflow)
         build = workflow.index("make build TOOLCHAIN=system")
         self.assertNotIn("tools/build_drawing_app.py --in-place", workflow)

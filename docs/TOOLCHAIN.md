@@ -7,7 +7,7 @@ point; Cargo still owns incremental Rust compilation and Godot owns imports.
 ## Linux x86-64: developer's installed tools
 
 Requires GNU Make, Python >=3.11, Bash, Rust >=1.94 with Cargo/rustfmt,
-Godot 4.8 beta4 and (for linting) uv.
+Godot 4.8-stable and (for linting) uv.
 
     cp local.mk.example local.mk
     # Update paths in local.mk, or pass explicit command-line overrides.
@@ -21,7 +21,7 @@ Godot 4.8 beta4 and (for linting) uv.
 
 Example without local.mk:
 
-    make drawing TOOLCHAIN=system GODOT=/opt/Godot_v4.8-beta4_linux.x86_64
+    make drawing TOOLCHAIN=system GODOT=/opt/Godot_v4.8-stable_linux.x86_64
 
 The system mode checks tool versions with `make doctor` but does not promise
 identical binaries across machines. GNU Make assignments override local.mk,
@@ -52,7 +52,7 @@ The **T-180 Rebuildable Linux native toolchain** GitHub Actions workflow also
 uploads the verified archive as the `drawing-toolchain-linux-x86_64` artifact.
 
 `toolchain.lock.toml` is the version/source manifest. It pins official Godot
-and uv release URLs and SHA-256 hashes, Rust 1.99.1, Ruff/ty versions and the
+and uv release URLs and SHA-256 hashes, Rust 1.100.1, Ruff/ty versions and the
 Linux target triple. Rust distribution components are obtained by `rustup`
 for the pinned Rust version; rustup verifies upstream component checksums.
 Crates come from `native/drawing_brush/Cargo.lock` via `cargo vendor --locked`.

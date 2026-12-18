@@ -12,10 +12,10 @@ class T261ColorInterruptContracts(unittest.TestCase):
     def test_clean_native_ci_builds_both_consumers(self) -> None:
         ci = (ROOT / ".github/workflows/godot-native-t261-color-interruption.yml").read_text()
         for expected in (
-            "workflow_dispatch", "toolchain: 1.99.1", "make build TOOLCHAIN=system",
+            "workflow_dispatch", "./.github/actions/setup-godot-ci", "make build TOOLCHAIN=system",
             "--path drawing", "--path .", "t261_color_interruption_native.gd",
             "t261_atlas_color_interruption_native.gd", "T261_NATIVE_PASSED",
-            "T261_ATLAS_PASSED", "check_godot_model_log.py", "upload-artifact@v4",
+            "T261_ATLAS_PASSED", "check_godot_model_log.py", "upload-artifact@",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, ci)

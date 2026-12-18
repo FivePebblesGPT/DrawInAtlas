@@ -3,7 +3,7 @@
 
 The historical pre-T-086 cold renderer fixtures are immutable, but they no
 longer compile against the current DrawingRenderer API. The current renderer
-has separate deterministic RGBA8 fingerprints at Godot 4.8 beta 3.
+has separate deterministic RGBA8 fingerprints under the pinned engine.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def verify_cold(content: str) -> list[str]:
         return errors + [f"Invalid renderer JSON: {exc}"]
     if not isinstance(report, dict):
         return errors + ["Renderer JSON must be an object"]
-    if (report.get("engine") != "4.8-beta4 (official)"
+    if (report.get("engine") != "4.8-stable (official)"
             or report.get("samples_per_case") != 9
             or report.get("viewport_source") != [256, 256]
             or report.get("storage_stride") != 128

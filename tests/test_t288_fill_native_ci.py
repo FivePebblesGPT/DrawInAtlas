@@ -16,17 +16,15 @@ MAKEFILE = ROOT / "Makefile"
 def validate_fill_workflow(text: str) -> None:
     """Reject a runner that would profile an unregistered or wrong native engine."""
     lock = tomllib.loads(LOCK.read_text(encoding="utf-8"))
-    godot_pin = re.sub(r"^(\d+\.\d+)\.(beta\d+)$", r"\1.0-\2", lock["godot"]["version"])
-    # The pinned 4.8.beta4 lock maps to the setup-godot 4.8.0-beta4 version.
-    if len(re.findall(r"(?m)^\s+version: " + re.escape(godot_pin) + r"\s*$", text)) != 1:
-        raise ValueError("fill runner must use the toolchain's pinned Godot version")
-    if not re.search(r"(?m)^\s+toolchain: " + re.escape(lock["rust"]["version"]) + r"\s*$", text):
-        raise ValueError("fill runner must install the pinned Rust compiler")
+    godot_tag = lock["godot"]["version"].removesuffix(".stable")
+    if not re.search(rf"(?m)^    container: barichello/godot-ci:{re.escape(godot_tag)}@sha256:[a-f0-9]{{64}}$", text):
+        raise ValueError("fill runner must use a pinned upstream Godot CI image")
     steps = re.split(r"(?m)^      - (?=name:|uses:)", text)
+    setup = [i for i, step in enumerate(steps) if "uses: ./.github/actions/setup-godot-ci\n" in step]
     build = [i for i, step in enumerate(steps) if "make build TOOLCHAIN=system" in step]
     profiling = [i for i, step in enumerate(steps) if "tools/benchmarks/t068_fill_process_profile.py" in step]
-    if len(build) != 1 or len(profiling) != 1 or build[0] >= profiling[0]:
-        raise ValueError("fill runner must build before sampling the native framebuffer")
+    if len(setup) != 1 or len(build) != 1 or len(profiling) != 1 or not setup[0] < build[0] < profiling[0]:
+        raise ValueError("fill runner must prepare its toolchain and build before sampling the native framebuffer")
     if "set -euo pipefail" not in steps[build[0]]:
         raise ValueError("native build must fail closed")
     if not re.search(r"(?m)^\s+run: \|\s*$", steps[build[0]]):
@@ -54,8 +52,8 @@ class FillNativeCiTests(unittest.TestCase):
             source.replace("make build TOOLCHAIN=system", "true"),
             source.replace("make build TOOLCHAIN=system", "make stage-drawing TOOLCHAIN=system"),
             source.replace("set -euo pipefail", "set -e", 1),
-            source.replace("version: 4.8.0-beta4", "version: 4.8.0-beta3"),
-            source.replace("toolchain: 1.99.1", "toolchain: 1.100.0"),
+            re.sub(r"container: .*", "container: barichello/godot-ci:latest", source),
+            source.replace("uses: ./.github/actions/setup-godot-ci", "uses: actions/checkout@v7.0.1"),
             source.replace(build_step.group(), "").replace("      - name: Upload measured evidence", build_step.group() + "      - name: Upload measured evidence"),
         ):
             with self.subTest(mutation=mutation[:80]), self.assertRaises(ValueError):

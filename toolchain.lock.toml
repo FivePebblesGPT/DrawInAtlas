@@ -6,32 +6,32 @@ platform = "x86_64-unknown-linux-gnu"
 python = ">=3.11,<3.16"
 
 [rust]
-version = "1.99.1"
+version = "1.100.1"
 components = ["rustfmt", "clippy"]
 
 [godot]
-version = "4.8.beta4"
-url = "https://github.com/godotengine/godot-builds/releases/download/4.8-beta4/Godot_v4.8-beta4_linux.x86_64.zip"
-sha256 = "5579ef508cf88ccae6a029910265b7a8277a24d4d6abd9fe59378e110cc10bef"
-executable = "Godot_v4.8-beta4_linux.x86_64"
+version = "4.8.stable"
+url = "https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+sha256 = "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893"
+executable = "Godot_v4.8-stable_linux.x86_64"
 
 [uv]
-version = "0.13.8"
-url = "https://github.com/astral-sh/uv/releases/download/0.13.8/uv-x86_64-unknown-linux-gnu.tar.gz"
-sha256 = "5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91"
+version = "0.14.0"
+url = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz"
+sha256 = "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
 
 [python_tools]
-ruff = "0.17.5"
-ty = "0.0.104"
+ruff = "0.17.8"
+ty = "1.5.0"
 
 # Universal Python 3 wheels; no interpreter-specific mutable uv cache is shipped.
 [wheels.ruff]
-url = "https://files.pythonhosted.org/packages/f2/8a/1e29c0c3785ae7e5cd0d54ee8717a08867ef71545796340be4c653c57e24/ruff-0.17.5-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-sha256 = "40ca8afaac309b41a5b2e09e4e7beb1f824826b93c25697c4d74f573324fba4e"
+url = "https://files.pythonhosted.org/packages/7e/b2/8c90754ea9ee2adb2b91b2fcf9f38f5e2ca85b8f71c9dbc41f0c01c2fccb/ruff-0.17.8-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "c7bd5ecaa7d7546b337e0219be60a935b1bb9ef390fa337c7879b691bc022824"
 
 [wheels.ty]
-url = "https://files.pythonhosted.org/packages/c0/55/ac634ca578d3a3b39a293aab14c9c9334009c179c79564e59af7ea61ca12/ty-0.0.104-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
-sha256 = "57b142b2e1a7396e0775df67469ec89f0e519d0a842787ffb8a2f5276f61c12e"
+url = "https://files.pythonhosted.org/packages/e9/55/3bd5e411bc3b41c457fb0c4a61e19db5223b47b2b7ce6a10273d7247fe44/ty-1.5.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
+sha256 = "af44fb4ec1a86f03c1689e45428886a9c1758307ef39af094f143d067534543a"
 
 [legacy_bundle]
 # Kept only to ingest the already-supplied v8 offline build archive.

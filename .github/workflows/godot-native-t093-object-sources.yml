@@ -6,21 +6,15 @@ on:
 jobs:
   object-sources-native:
     runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.8@sha256:e46abf1c5785e8da3fabb63388fddabeb01618be6e098c44d002d99e8cd003f2
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           lfs: true
-      - name: Install pinned Godot 4.8 beta 3
-        uses: chickensoft-games/setup-godot@v2
-        with:
-          version: 4.8.0-beta4
-          use-dotnet: false
-      - name: Install pinned Rust 1.99.1 for mandatory native Drawing
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.99.1
-      - name: Install X11 software-rendered display
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - uses: ./.github/actions/setup-godot-ci
       - name: Build mandatory Rust extension and import Drawing and Atlas
         run: |
           set -euo pipefail
@@ -63,7 +57,7 @@ jobs:
           python3 tools/check_godot_model_log.py /tmp/t271-atlas.log --marker T271_ATLAS_PASSED
       - name: Upload Xvfb-only framebuffer screenshots and diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: t093-xvfb-object-sources
           path: |

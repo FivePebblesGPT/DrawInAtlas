@@ -14,8 +14,7 @@ class T270FloatingDockCIContracts(unittest.TestCase):
     def test_workflow_builds_required_native_before_any_ui_test(self) -> None:
         source = WORKFLOW.read_text(encoding="utf-8")
         for fragment in (
-            "dtolnay/rust-toolchain@stable",
-            "toolchain: 1.99.1",
+            "./.github/actions/setup-godot-ci",
             "make build TOOLCHAIN=system",
             "--path drawing",
             "--path .",
@@ -26,7 +25,7 @@ class T270FloatingDockCIContracts(unittest.TestCase):
             "T257_ATLAS_PASSED",
             "check_native_t091_log.py",
             "check_godot_model_log.py",
-            "actions/upload-artifact@v4",
+            "actions/upload-artifact@",
         ):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, source)

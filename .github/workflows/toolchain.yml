@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           lfs: true
       - name: Install archive / software-rendering prerequisites
@@ -53,7 +53,7 @@ jobs:
       - name: Validate archive manifest
         run: make bundle-verify
       - name: Upload verified offline toolchain
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: drawing-toolchain-linux-x86_64
           path: .build/bundles/drawing-toolchain-linux-x86_64.tar.zst
@@ -74,7 +74,7 @@ jobs:
           python3 tools/check_godot_model_log.py /tmp/t181-native-preview.log --marker T181_PREVIEW_PASSED
       - name: Keep raw cold-consumer logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: t180-cold-offline-logs
           path: |

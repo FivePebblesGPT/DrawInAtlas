@@ -14,9 +14,9 @@ from check_native_t080_log import verify  # noqa: E402
 class T080DockNativeTests(unittest.TestCase):
     def test_on_demand_workflow_runs_imported_x11_pointer_witness(self) -> None:
         workflow = (ROOT / ".github/workflows/godot-native-t080-reorder.yml").read_text()
-        for value in ("workflow_dispatch", "setup-godot@v2", "--import --quit",
+        for value in ("workflow_dispatch", "./.github/actions/setup-godot-ci", "make import-drawing TOOLCHAIN=system",
                       "xvfb-run", "--audio-driver Dummy", "dock_reorder_native.gd",
-                      "check_native_t080_log.py", "T080_SCREENSHOTS", "upload-artifact@v4"):
+                       "check_native_t080_log.py", "T080_SCREENSHOTS", "upload-artifact@"):
             with self.subTest(value=value):
                 self.assertIn(value, workflow)
 

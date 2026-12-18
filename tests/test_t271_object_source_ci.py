@@ -21,8 +21,7 @@ class T271ObjectSourceCIContracts(unittest.TestCase):
     def test_workflow_builds_and_imports_both_consumers_before_native_tests(self) -> None:
         source = WORKFLOW.read_text(encoding="utf-8")
         for item in (
-            "dtolnay/rust-toolchain@stable",
-            "toolchain: 1.99.1",
+            "./.github/actions/setup-godot-ci",
             "make build TOOLCHAIN=system",
             "--path drawing",
             "--path .",
@@ -36,7 +35,7 @@ class T271ObjectSourceCIContracts(unittest.TestCase):
             "check_native_t120_log.py",
             "T271_ATLAS_PASSED",
             "tools/check_godot_model_log.py",
-            "actions/upload-artifact@v4",
+            "actions/upload-artifact@",
         ):
             with self.subTest(item=item):
                 self.assertIn(item, source)

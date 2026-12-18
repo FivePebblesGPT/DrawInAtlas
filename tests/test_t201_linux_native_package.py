@@ -79,9 +79,9 @@ class LinuxNativeExportTests(unittest.TestCase):
             self.assertEqual(command[1:4], ["--headless", "--quit-after", "5"])
             if "--verify-native-extension" in command:
                 self.assertEqual(command[4:], ["--", "--verify-native-extension"])
-                return Completed("Godot Engine v4.8.beta4\nNATIVE_EXTENSION_READY\n")
+                return Completed("Godot Engine v4.8.stable\nNATIVE_EXTENSION_READY\n")
             self.assertEqual(command[4:], [])
-            return Completed("Godot Engine v4.8.beta4\n")
+            return Completed("Godot Engine v4.8.stable\n")
 
         with patch.object(gate.subprocess, "run", side_effect=run) as mocked:
             result = gate.launch_linux(self.output)
@@ -104,7 +104,7 @@ class LinuxNativeExportTests(unittest.TestCase):
         self.assertEqual(destination.read_bytes(), self.native.read_bytes())
 
     def test_repeated_godot_export_normalizes_identical_engine_copy(self) -> None:
-        """A second beta4 export must not invalidate an already packaged release."""
+        """A second export must not invalidate an already packaged release."""
         shipped = package.package(self.stage, self.output)
         original_bytes = shipped.read_bytes()
         root_copy = self.output / gate.NATIVE_LIBRARY.name

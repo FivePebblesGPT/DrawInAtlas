@@ -28,10 +28,10 @@ class FloatingDockNativeContracts(unittest.TestCase):
 
     def test_on_demand_workflow_runs_real_imported_pointer_checks(self) -> None:
         workflow = (ROOT / ".github/workflows/godot-native-t081-floating.yml").read_text()
-        for value in ("workflow_dispatch", "setup-godot@v2", "toolchain: 1.99.1",
+        for value in ("workflow_dispatch", "./.github/actions/setup-godot-ci",
                       "make build TOOLCHAIN=system",
                       "xvfb-run", "--audio-driver Dummy", "dock_float_native.gd",
-                      "check_native_t081_log.py", "T081_SCREENSHOTS", "upload-artifact@v4"):
+                       "check_native_t081_log.py", "T081_SCREENSHOTS", "upload-artifact@"):
             with self.subTest(value=value):
                 self.assertIn(value, workflow)
 

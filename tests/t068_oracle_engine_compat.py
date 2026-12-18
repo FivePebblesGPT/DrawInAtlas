@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 LEGACY_ENGINE = "4.8-beta2 (official)"
-CURRENT_ENGINE = "4.8-beta4 (official)"
+CURRENT_ENGINE = "4.8-stable (official)"
 
 
 def require_current_engine_matches_pinned_beta2(

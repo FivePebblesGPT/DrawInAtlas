@@ -36,7 +36,7 @@ class OwnerPhysicalEvidenceTests(unittest.TestCase):
         manifest["environment"].update({
             "physical_display": True,
             "commit": "a" * 40,
-            "godot_version": "4.8.beta2.official.cafc17a19",
+            "godot_version": "4.8.stable.official.6b1d9928d",
             "gpu": "hardware test card",
             "renderer": "Vulkan 1.3",
             "pointer": "USB optical mouse",
@@ -283,7 +283,7 @@ class OwnerPhysicalEvidenceTests(unittest.TestCase):
             windows["environment"]["commit"] = "b" * 40
             self.assertTrue(any("Mixed Git commit" in item for item in check_cohort(manifests)))
             windows["environment"]["commit"] = "a" * 40
-            windows["environment"]["godot_version"] = "4.8.beta2.official.other-build"
+            windows["environment"]["godot_version"] = "4.8.stable.official.other-build"
             self.assertTrue(any("Mixed Godot build" in item for item in check_cohort(manifests)))
 
     def test_partial_cohort_accepts_unrun_os_without_faking_comparability(self) -> None:
@@ -337,7 +337,7 @@ class OwnerPhysicalEvidenceTests(unittest.TestCase):
             self.assertIn("Mixed Git commit", denied.stderr)
             self.assertNotIn("PASS 23/23", denied.stdout, "Do not print a passing summary before cohort checks")
             windows["environment"]["commit"] = "a" * 40
-            windows["environment"]["godot_version"] = "4.8.beta2.official.different"
+            windows["environment"]["godot_version"] = "4.8.stable.official.different"
             paths[1].write_text(json.dumps(windows), encoding="utf-8")
             denied = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(denied.returncode, 2)
