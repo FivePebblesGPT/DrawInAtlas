@@ -64,7 +64,7 @@ func run() -> void:
 	var initial: Color = Color8(35, 86, 168, 222)
 	app._set_foreground(initial)
 	app.recent_colors.clear()
-	app.recent_colors_settings_path = "user://t261-gesture-prefs-v1.json"
+	app.recent_colors_settings_path = "user://t261-gesture-prefs-v1.bin"
 	for suffix: String in ["", ".tmp", ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(app.recent_colors_settings_path + suffix))
 	app.preferences_persistence_enabled = true
@@ -153,7 +153,7 @@ func run() -> void:
 	app.queue_free()
 	await frames(3)
 	for suffix: String in ["", ".tmp", ".bak"]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://t261-gesture-prefs-v1.json" + suffix))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://t261-gesture-prefs-v1.bin" + suffix))
 	print("T261_NATIVE: %d checks; %d failures" % [checks, failures])
 	print("T261_NATIVE_PASSED" if failures == 0 else "T261_NATIVE_FAILED")
 	quit(0 if failures == 0 else 1)

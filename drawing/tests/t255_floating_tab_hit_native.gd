@@ -1,7 +1,7 @@
 extends SceneTree
 ## T-255: clipped floating tabs must not intercept grip/close or offscreen drag.
 
-const PREFS: String = "user://t255-floating-hit.json"
+const PREFS: String = "user://t255-floating-hit.bin"
 var checks: int = 0
 var failures: int = 0
 

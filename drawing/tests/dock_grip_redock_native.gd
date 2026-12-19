@@ -1,6 +1,6 @@
 extends SceneTree
 ## T-091: same-frame tab rebuilds and tall-host grip redocking under real X11 input.
-const PREFS: String = "user://t091-grip-redock-native.json"
+const PREFS: String = "user://t091-grip-redock-native.bin"
 var checks: int = 0
 var failures: int = 0
 

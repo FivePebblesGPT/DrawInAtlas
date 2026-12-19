@@ -1,4 +1,4 @@
-# Portable Drawing and Atlas campaign storage — T-066 / T-330 / T-331
+# Portable Drawing and Atlas campaign storage — T-066 / T-330–T-332
 
 T-330 converts T-066's generation records to binary. The existing per-document stride and sparse per-tile `.zst` layout remain in use. T-067's recommendation of 512×512 tiles for new documents and segmented packs has not been deployed.
 
@@ -37,6 +37,27 @@ Every active authored detail has exactly one stable internal document ID and a r
 Each populated tile is a canonical straight-RGBA8 byte array, including hidden RGB where alpha is zero. The canonical tile ID includes dimensions and bytes; its on-disk payload is lossless Zstandard (`.zst`). The generation index contains both this canonical digest and the compressed-file digest; the first load verifies the physical digest without decoding every raster. A viewport request decompresses only referenced tiles and checks the **canonical** digest again. A bounded LRU (`32 MiB`, at most `64` decoded entries) replaces unlimited image retention; load errors fail closed instead of fabricating transparent pixels.
 
 The binary manifest stores signed chunk coordinates as integer pairs. Native raster projection still limits valid pixel coordinates to ±2⁵²; the binary record also preserves full-width integer metadata such as `9007199254740993` and `-9007199254740993`. Tile width is stored in each document manifest. Semantic dictionaries, editable text, source asset IDs, independently movable instance IDs and licensed font data remain portable.
+
+## Application preferences
+
+Drawing and the Atlas-hosted Object Editor use their respective Godot
+`user://` directories. They store these versioned binary records separately
+from artwork and Undo history:
+
+| File in `user://` | Magic | Schema | Stored and decoded limit |
+| --- | --- | --- | ---: |
+| `drawing-workspace-dock-v1.bin` | `DIADOCK1` | 1 | 256 KiB |
+| `drawing-workspace-preferences-v1.bin` | `DIAPREF1` | 3 | 2 KiB |
+| `drawing-recent-colors-v1.bin` | `DIACOLR1` | 1 | 512 B |
+| `drawing-recent-objects-root-v1.bin` | `DIAROOT1` | 1 | 4 KiB |
+
+Writers hold a per-file lease while staging and verifying the replacement.
+An identical record leaves the committed bytes in place. Readers can use a
+valid binary `.bak` if replacement was interrupted; absent or invalid
+preferences start from safe defaults. Retired preference JSON is ignored
+without migration. Remembering an Objects folder does not authorize or scan
+it on launch; the user must choose **Use last folder**. MyPaint `.myb` preset
+interchange continues to use MyPaint's external protocol.
 
 ## Atomic generation publication and recovery
 

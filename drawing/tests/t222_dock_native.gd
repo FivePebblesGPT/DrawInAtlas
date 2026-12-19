@@ -235,7 +235,7 @@ func run() -> void:
 	root.content_scale_factor = 1.0
 	await frames(10)
 	# Persist collapsed, active, group order and dock minimized independently.
-	var settings: String = "user://t222-native-layout.json"
+	var settings: String = "user://t222-native-layout.bin"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(settings))
 	app.layout_settings_path = settings
 	app.layout_persistence_enabled = true

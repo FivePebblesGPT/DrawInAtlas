@@ -40,13 +40,13 @@ var initial_asset_browser_root: String = ""
 var asset_browser: DrawingAssetBrowserPanel
 var _link_drag: Dictionary = {}
 var asset_browser_directory_dialog: FileDialog
-var recent_objects_root_settings_path: String = "user://drawing-recent-objects-root-v1.json"
+var recent_objects_root_settings_path: String = "user://drawing-recent-objects-root-v1.bin"
 var _recent_objects_root: String = ""
 var layout_panel_aliases: Dictionary = {} # Explicit old stable ID -> registered new ID
-var layout_settings_path: String = "user://drawing-workspace-dock-v1.json"
+var layout_settings_path: String = "user://drawing-workspace-dock-v1.bin"
 var preferences_persistence_enabled: bool = true
-var preferences_settings_path: String = "user://drawing-workspace-preferences-v1.json"
-var recent_colors_settings_path: String = "user://drawing-recent-colors-v1.json"
+var preferences_settings_path: String = "user://drawing-workspace-preferences-v1.bin"
+var recent_colors_settings_path: String = "user://drawing-recent-colors-v1.bin"
 var layout_recovery_status: String = "defaults" # defaults / loaded / repaired / invalid
 var _layout_booted: bool = false
 var _layout_save_pending: bool = false

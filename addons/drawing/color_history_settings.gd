@@ -4,6 +4,7 @@ extends RefCounted
 ## Strict canonical RGBA8 strings preserve RGB under zero alpha.
 
 const VERSION: int = 1
+const MAGIC: String = "DIACOLR1"
 const MAX_BYTES: int = 512
 const MAX_RECENTS: int = 6
 
@@ -18,7 +19,8 @@ static func _parse_rgba(value: Variant) -> Dictionary:
 
 
 static func decode(raw: Variant) -> Dictionary:
-	if not raw is Dictionary or raw.get("schema") != VERSION or not raw.get("editing_background") is bool:
+	if not raw is Dictionary or not raw.get("schema") is int or raw["schema"] != VERSION \
+			or not raw.get("editing_background") is bool:
 		return {}
 	var foreground: Dictionary = _parse_rgba(raw.get("foreground"))
 	var background: Dictionary = _parse_rgba(raw.get("background"))
@@ -43,20 +45,7 @@ static func decode(raw: Variant) -> Dictionary:
 
 
 static func read_file(path: String) -> Dictionary:
-	for candidate: String in [path, path + ".bak"]:
-		if not FileAccess.file_exists(candidate):
-			continue
-		var source: FileAccess = FileAccess.open(candidate, FileAccess.READ)
-		if source == null:
-			continue
-		if source.get_length() > MAX_BYTES:
-			source.close()
-			continue
-		var decoded: Dictionary = decode(JSON.parse_string(source.get_as_text()))
-		source.close()
-		if not decoded.is_empty():
-			return decoded
-	return {}
+	return DrawingPreferenceFile.read_file(path, MAGIC, MAX_BYTES, decode)
 
 
 static func save_file(path: String, foreground: Color, background: Color,
@@ -69,25 +58,4 @@ static func save_file(path: String, foreground: Color, background: Color,
 	var raw: Dictionary = {"schema": VERSION, "foreground": "#" + foreground.to_html(true).to_upper(),
 		"background": "#" + background.to_html(true).to_upper(),
 		"editing_background": editing_background, "recent": encoded}
-	if decode(raw).is_empty():
-		return false
-	var destination: String = ProjectSettings.globalize_path(path)
-	var temporary: String = destination + ".tmp"
-	var backup: String = destination + ".bak"
-	var source: FileAccess = FileAccess.open(temporary, FileAccess.WRITE)
-	if source == null:
-		return false
-	source.store_string(JSON.stringify(raw))
-	source.flush()
-	source.close()
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(backup)
-		if DirAccess.rename_absolute(destination, backup) != OK:
-			DirAccess.remove_absolute(temporary)
-			return false
-	if DirAccess.rename_absolute(temporary, destination) != OK:
-		if FileAccess.file_exists(path + ".bak"):
-			DirAccess.rename_absolute(backup, destination)
-		return false
-	DirAccess.remove_absolute(backup)
-	return true
+	return DrawingPreferenceFile.save_file(path, raw, MAGIC, MAX_BYTES, decode)

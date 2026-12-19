@@ -2,7 +2,7 @@ extends SceneTree
 ## T-083: deterministic disk/model recovery independent of the OS UI.
 const PERSIST: Script = preload("res://addons/drawing/dock_persistence.gd")
 const LAYOUT: Script = preload("res://addons/drawing/dock_layout.gd")
-const FILE: String = "user://t083-persistence-smoke.json"
+const FILE: String = "user://t083-persistence-smoke.bin"
 var checks: int = 0
 var failures: int = 0
 
@@ -37,11 +37,11 @@ func run() -> void:
 	check(original.set_minimized("right", true), "minimize dock")
 	check(original.activate_from_rail("right", "swatches"), "open dock flyout")
 	var encoded: Dictionary = state(original)
-	check(DrawingDockPersistence.save_file(FILE, encoded), "write atomic JSON settings")
+	check(DrawingDockPersistence.save_file(FILE, encoded), "publish binary dock settings")
 	check(FileAccess.file_exists(FILE), "saved settings exist")
 	var disk: Dictionary = DrawingDockPersistence.read_file(FILE)
-	check(disk.has("layout") and int(disk["layout"].get("version", -1)) == 1 and disk.get("schema") == 1,
-		"read versioned JSON payload")
+	check(disk == encoded and FileAccess.get_file_as_bytes(FILE).slice(0, 8).get_string_from_ascii() == "DIADOCK1",
+		"read the exact typed dock payload")
 	var restored: Dictionary = DrawingDockPersistence.recover(disk,
 		model(["colors", "layers", "history", "swatches", "gradients"]))
 	check(not restored.is_empty(), "valid snapshot decodes")
@@ -98,9 +98,9 @@ func run() -> void:
 	check(DrawingDockPersistence.recover(bad_flyout, witness)["layout"]["containers"][0]["flyout_group"] == "", "stale flyout name cleared")
 	var settings_path: String = ProjectSettings.globalize_path(FILE)
 	var file: FileAccess = FileAccess.open(FILE, FileAccess.WRITE)
-	file.store_string("{truncated")
+	file.store_string(JSON.stringify(encoded))
 	file.close()
-	check(DrawingDockPersistence.read_file(FILE).is_empty(), "corrupt JSON loads as safe defaults")
+	check(DrawingDockPersistence.read_file(FILE).is_empty(), "legacy JSON is rejected even at the binary path")
 	check(DrawingDockPersistence.save_file(FILE, encoded), "recover by replacing corrupt file atomically")
 	check(not DrawingDockPersistence.recover(DrawingDockPersistence.read_file(FILE), witness).is_empty(),
 		"recovered settings are readable and model-valid")

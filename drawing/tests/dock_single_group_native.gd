@@ -1,6 +1,6 @@
 extends SceneTree
 ## T-091: real input and framebuffer witness (requires X11/Xvfb, not headless).
-const PREFS: String = "user://t091-native-layout.json"
+const PREFS: String = "user://t091-native-layout.bin"
 var checks: int = 0
 var failures: int = 0
 

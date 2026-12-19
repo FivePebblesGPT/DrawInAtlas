@@ -2,7 +2,7 @@ extends SceneTree
 ## T-252: one recent pigment per settled ColorPicker/SpinBox gesture.
 ## Intermediate drag positions are live previews, not history entries.
 
-const COLORS: String = "user://t252-standalone-colors-v1.json"
+const COLORS: String = "user://t252-standalone-colors-v1.bin"
 var checks: int = 0
 var failures: int = 0
 

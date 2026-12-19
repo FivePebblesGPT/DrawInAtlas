@@ -1,7 +1,7 @@
 extends SceneTree
 ## T-093 headless model, filesystem and shared-workspace contracts.
 
-const PREFS: String = "user://t093-recent-object-root.json"
+const PREFS: String = "user://t093-recent-object-root.bin"
 var checks: int = 0
 var failures: int = 0
 

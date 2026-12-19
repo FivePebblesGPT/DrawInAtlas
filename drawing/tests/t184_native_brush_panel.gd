@@ -1,7 +1,7 @@
 extends SceneTree
 ## T-184: actual docked/floating UI, serialized native settings and histories.
-const PREFS: String = "user://t184-brush-options.json"
-const LAYOUT: String = "user://t184-brush-layout.json"
+const PREFS: String = "user://t184-brush-options.bin"
+const LAYOUT: String = "user://t184-brush-layout.bin"
 const AREA: Rect2i = Rect2i(-100, -60, 200, 120)
 var path: PackedVector2Array = PackedVector2Array([
 	Vector2(-30.5, 0.5), Vector2(-25.5, 0.5), Vector2(-20.5, 0.5),

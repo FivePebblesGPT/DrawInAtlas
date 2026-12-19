@@ -201,7 +201,7 @@ func run() -> void:
 		"whole-group Escape restores all tabs and clears group outline")
 	# Save/reopen must persist icon membership and order through the existing
 	# versioned layout file, without leaking document state into preferences.
-	var preferences_path: String = "user://t224-dock-layout-native.json"
+	var preferences_path: String = "user://t224-dock-layout-native.bin"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(preferences_path))
 	app.layout_settings_path = preferences_path
 	app.layout_persistence_enabled = true

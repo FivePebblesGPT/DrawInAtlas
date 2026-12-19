@@ -1,6 +1,6 @@
 extends SceneTree
 ## T-092 deterministic contracts: read-only history labels and app preference persistence.
-const PREF_FILE: String = "user://t092-model-preferences.json"
+const PREF_FILE: String = "user://t092-model-preferences.bin"
 var checks: int = 0
 var failures: int = 0
 
@@ -23,7 +23,7 @@ func run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PREF_FILE + "-colors"))
 	check(DrawingWorkspacePreferences.decode({}).is_empty(), "missing schema rejected")
 	check(DrawingWorkspacePreferences.decode({"schema": 5, "record_selection_history": true}).is_empty(), "future schema rejected")
-	check(DrawingWorkspacePreferences.decode({"schema": 1, "record_selection_history": 1}).is_empty(), "nonboolean toggle rejected")
+	check(DrawingWorkspacePreferences.decode({"schema": 3, "record_selection_history": 1}).is_empty(), "nonboolean toggle rejected")
 	check(DrawingWorkspacePreferences.read_file(PREF_FILE).is_empty(), "no settings defaults safely")
 	check(DrawingWorkspacePreferences.save_file(PREF_FILE, true), "atomic preference write true")
 	check(DrawingWorkspacePreferences.read_file(PREF_FILE).get("record_selection_history") == true,
@@ -31,15 +31,35 @@ func run() -> void:
 	check(DrawingWorkspacePreferences.save_file(PREF_FILE, false), "atomic replacement false")
 	check(DrawingWorkspacePreferences.read_file(PREF_FILE).get("record_selection_history") == false,
 		"updated preference reopens")
+	var absolute: String = ProjectSettings.globalize_path(PREF_FILE)
+	var committed: PackedByteArray = FileAccess.get_file_as_bytes(PREF_FILE)
+	check(committed.slice(0, 8).get_string_from_ascii() == "DIAPREF1",
+		"workspace settings use a typed binary record")
+	check(DirAccess.make_dir_absolute(absolute + ".tmp") == OK, "block preference staging")
+	check(DrawingWorkspacePreferences.save_file(PREF_FILE, false) and
+		not DrawingWorkspacePreferences.save_file(PREF_FILE, true) and
+		FileAccess.get_file_as_bytes(PREF_FILE) == committed,
+		"no-op bypasses staging and a failed change preserves committed bytes")
+	check(DirAccess.remove_absolute(absolute + ".tmp") == OK, "unblock preference staging")
+	var lease: RefCounted = ClassDB.instantiate("DrawingFileLease") as RefCounted
+	check(lease.call("try_acquire", absolute + ".lock") == OK and
+		not DrawingWorkspacePreferences.save_file(PREF_FILE, true) and
+		FileAccess.get_file_as_bytes(PREF_FILE) == committed,
+		"contending writer cannot replace committed preferences")
+	lease = null
 	check(not FileAccess.file_exists(PREF_FILE + ".bak") and not FileAccess.file_exists(PREF_FILE + ".tmp"),
 		"successful write cleans transient files")
 	var overflow: FileAccess = FileAccess.open(PREF_FILE, FileAccess.WRITE)
 	overflow.store_buffer(PackedByteArray()); overflow.store_string("x".repeat(2100)); overflow.close()
 	check(DrawingWorkspacePreferences.read_file(PREF_FILE).is_empty(), "oversized settings rejected")
 	check(DrawingWorkspacePreferences.save_file(PREF_FILE, true), "recover invalid settings")
-	var absolute: String = ProjectSettings.globalize_path(PREF_FILE)
 	check(DirAccess.rename_absolute(absolute, absolute + ".bak") == OK,
 		"simulate interrupted replacement")
+	var future: PackedByteArray = committed.duplicate()
+	future.encode_u32(8, 999)
+	var unsupported: FileAccess = FileAccess.open(PREF_FILE, FileAccess.WRITE)
+	unsupported.store_buffer(future)
+	unsupported.close()
 	check(DrawingWorkspacePreferences.read_file(PREF_FILE).get("record_selection_history") == true,
 		"backup fallback preserves last committed preference")
 	check(DrawingWorkspacePreferences.save_file(PREF_FILE, false), "backup repaired by next write")

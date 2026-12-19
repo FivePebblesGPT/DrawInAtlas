@@ -4,6 +4,7 @@ extends RefCounted
 ## Remembering a path does not scan, open or register anything on next launch.
 
 const SCHEMA: int = 1
+const MAGIC: String = "DIAROOT1"
 const MAX_BYTES: int = 4096
 const MAX_PATH: int = 2048
 
@@ -15,41 +16,15 @@ static func valid_path(path: String) -> bool:
 
 
 static func read_file(path: String) -> String:
-	for candidate: String in [path, path + ".bak"]:
-		var file: FileAccess = FileAccess.open(candidate, FileAccess.READ)
-		if file == null or file.get_length() > MAX_BYTES:
-			if file != null:
-				file.close()
-			continue
-		var parsed: Variant = JSON.parse_string(file.get_as_text())
-		file.close()
-		if parsed is Dictionary and parsed.get("schema") == SCHEMA and \
-				parsed.get("root") is String and valid_path(String(parsed["root"])):
-			return String(parsed["root"])
-	return ""
+	return DrawingPreferenceFile.read_file(path, MAGIC, MAX_BYTES, _decode).get("root", "")
+
+
+static func _decode(record: Dictionary) -> Dictionary:
+	if not record.get("schema") is int or record["schema"] != SCHEMA \
+			or not record.get("root") is String or not valid_path(record["root"]):
+		return {}
+	return record
 
 
 static func save_file(path: String, root: String) -> bool:
-	if not valid_path(root):
-		return false
-	var destination: String = ProjectSettings.globalize_path(path)
-	var temporary: String = destination + ".tmp"
-	var backup: String = destination + ".bak"
-	var file: FileAccess = FileAccess.open(temporary, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify({"schema": SCHEMA, "root": root}))
-	file.flush()
-	file.close()
-	if FileAccess.file_exists(destination):
-		DirAccess.remove_absolute(backup)
-		if DirAccess.rename_absolute(destination, backup) != OK:
-			DirAccess.remove_absolute(temporary)
-			return false
-	if DirAccess.rename_absolute(temporary, destination) != OK:
-		if FileAccess.file_exists(backup):
-			DirAccess.rename_absolute(backup, destination)
-		DirAccess.remove_absolute(temporary)
-		return false
-	DirAccess.remove_absolute(backup)
-	return true
+	return DrawingPreferenceFile.save_file(path, {"schema": SCHEMA, "root": root}, MAGIC, MAX_BYTES, _decode)

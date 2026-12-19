@@ -1,7 +1,7 @@
 extends SceneTree
 ## T-225: native floating icon identity, interaction, focus, grip, persistence and scaling.
 
-const PREFS: String = "user://t225-floating-icons.json"
+const PREFS: String = "user://t225-floating-icons.bin"
 var checks: int = 0
 var failures: int = 0
 

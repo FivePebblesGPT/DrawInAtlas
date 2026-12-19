@@ -1,7 +1,7 @@
 extends SceneTree
 ## T-223: marker-only group chrome, pointer/menu/drag persistence and scaling.
 
-const PREFS: String = "user://t223-dock-layout.json"
+const PREFS: String = "user://t223-dock-layout.bin"
 var checks: int = 0
 var failures: int = 0
 

@@ -4,6 +4,7 @@ extends RefCounted
 ## The dock model remains the sole owner of all panel/group membership.
 
 const VERSION: int = 1
+const MAGIC: String = "DIADOCK1"
 const MAX_BYTES: int = 262144
 const MAX_HOSTS: int = 32
 const MAX_GROUPS: int = 128
@@ -32,11 +33,9 @@ static func capture(layout: DrawingDockLayout, hosts: Dictionary, dock_width: in
 ## Structural corruption rejects the entire snapshot rather than partially
 ## moving panels; this keeps owner/active-tab uniqueness deterministic.
 static func recover(raw: Variant, live: DrawingDockLayout, aliases: Dictionary = {}) -> Dictionary:
-	if not raw is Dictionary or raw.get("schema") != VERSION:
+	if not raw is Dictionary or _decode(raw).is_empty():
 		return {}
-	var source: Variant = raw.get("layout")
-	if not source is Dictionary or source.get("version") != DrawingDockLayout.FORMAT_VERSION or not source.get("containers") is Array or not source.get("panels") is Array:
-		return {}
+	var source: Dictionary = raw["layout"]
 	var baseline: Dictionary = live.snapshot()
 	var registered: Dictionary = {}
 	for item: Dictionary in baseline["panels"]:
@@ -72,8 +71,6 @@ static func recover(raw: Variant, live: DrawingDockLayout, aliases: Dictionary =
 		if saved is Dictionary and saved.get("id") is String:
 			reserved_ids[saved["id"]] = true
 	var migrated_hosts: Dictionary = {} # Old host ID -> new sibling host IDs.
-	if saved_containers.size() > MAX_HOSTS + 1:
-		return {}
 	for entry: Variant in saved_containers:
 		if not entry is Dictionary or not entry.get("id") is String or not entry.get("kind") is String or not entry.get("groups") is Array or not entry.get("minimized") is bool or not entry.get("flyout_group") is String:
 			return {}
@@ -172,8 +169,6 @@ static func recover(raw: Variant, live: DrawingDockLayout, aliases: Dictionary =
 		return {}
 	var hosts: Array[Dictionary] = []
 	var host_ids: Dictionary = {}
-	if not raw.get("hosts") is Array or raw["hosts"].size() > MAX_HOSTS:
-		return {}
 	for entry: Variant in raw["hosts"]:
 		if not entry is Dictionary or not entry.get("id") is String or not entry.get("visible") is bool or not _safe_rect(entry.get("rect")) or not _safe_client(entry.get("client")):
 			changed = true
@@ -231,52 +226,24 @@ static func restore_rect(entry: Dictionary, client: Vector2) -> Rect2:
 
 
 static func read_file(path: String) -> Dictionary:
-	# An interrupted replacement may leave the last committed settings at .bak.
-	for candidate: String in [path, path + ".bak"]:
-		if not FileAccess.file_exists(candidate):
-			continue
-		var source: FileAccess = FileAccess.open(candidate, FileAccess.READ)
-		if source == null or source.get_length() > MAX_BYTES:
-			continue
-		var parser: JSON = JSON.new()
-		if parser.parse(source.get_as_text()) == OK and parser.data is Dictionary:
-			return parser.data
-	return {}
+	return DrawingPreferenceFile.read_file(path, MAGIC, MAX_BYTES, _decode)
 
-## Write-and-rename with backup/rollback. Never touch Drawing document paths.
+
+static func _decode(raw: Dictionary) -> Dictionary:
+	if not raw.get("schema") is int or raw["schema"] != VERSION:
+		return {}
+	var layout: Variant = raw.get("layout")
+	if not layout is Dictionary or not layout.get("version") is int \
+			or layout["version"] != DrawingDockLayout.FORMAT_VERSION \
+			or not layout.get("containers") is Array or layout["containers"].size() > MAX_HOSTS + 1 \
+			or not layout.get("panels") is Array or layout["panels"].size() > MAX_PANELS \
+			or not raw.get("hosts") is Array or raw["hosts"].size() > MAX_HOSTS:
+		return {}
+	return raw
+
+
 static func save_file(path: String, state: Dictionary) -> bool:
-	var encoded: String = JSON.stringify(state)
-	if encoded.to_utf8_buffer().size() > MAX_BYTES:
-		return false
-	var full: String = ProjectSettings.globalize_path(path)
-	var parent: String = full.get_base_dir()
-	if DirAccess.make_dir_recursive_absolute(parent) != OK:
-		return false
-	var tmp: String = full + ".tmp"
-	var backup: String = full + ".bak"
-	var file: FileAccess = FileAccess.open(tmp, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(encoded)
-	file.flush()
-	var write_ok: bool = file.get_error() == OK
-	file.close()
-	if not write_ok:
-		DirAccess.remove_absolute(tmp)
-		return false
-	var had_old: bool = FileAccess.file_exists(full)
-	if had_old:
-		DirAccess.remove_absolute(backup)
-		if DirAccess.rename_absolute(full, backup) != OK:
-			DirAccess.remove_absolute(tmp)
-			return false
-	if DirAccess.rename_absolute(tmp, full) != OK:
-		if had_old:
-			DirAccess.rename_absolute(backup, full)
-		DirAccess.remove_absolute(tmp)
-		return false
-	DirAccess.remove_absolute(backup)
-	return true
+	return DrawingPreferenceFile.save_file(path, state, MAGIC, MAX_BYTES, _decode)
 
 
 static func _resolve_id(id: String, registered: Dictionary, aliases: Dictionary) -> String:

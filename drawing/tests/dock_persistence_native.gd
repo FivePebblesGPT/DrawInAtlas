@@ -1,6 +1,6 @@
 extends SceneTree
 ## T-083: native save/relaunch, compact screen, focus and layout recovery.
-const PREFS: String = "user://t083-native-workspace.json"
+const PREFS: String = "user://t083-native-workspace.bin"
 var checks: int = 0
 var failures: int = 0
 

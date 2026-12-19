@@ -1,7 +1,7 @@
 extends SceneTree
 ## T-254: real X11 flyout icon, context, drag/rollback, persistence and scaling.
 
-const PREFS: String = "user://t254-flyout-icons.json"
+const PREFS: String = "user://t254-flyout-icons.bin"
 var checks: int = 0
 var failures: int = 0
 

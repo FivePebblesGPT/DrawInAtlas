@@ -73,7 +73,7 @@ func run() -> void:
 	check(DrawingObjectEditorFile.save(document, source, "Blue Object", Vector2i.ZERO,
 		Rect2i(0, 0, 16, 16), 1).ok, "save valid portable Object")
 	var digest: String = FileAccess.get_sha256(source)
-	var prefs: String = "user://t093-native-root-" + DrawingDocument.new_id() + ".json"
+	var prefs: String = "user://t093-native-root-" + DrawingDocument.new_id() + ".bin"
 	var app: Control = load("res://main.tscn").instantiate()
 	app.layout_persistence_enabled = false
 	app.recent_objects_root_settings_path = prefs

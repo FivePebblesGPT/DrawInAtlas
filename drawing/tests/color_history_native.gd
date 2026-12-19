@@ -1,6 +1,6 @@
 extends SceneTree
 ## T-092 real X11/Xvfb pointer/framebuffer smoke. Never infer physical input latency.
-const PREFS: String = "user://t092-native-preferences.json"
+const PREFS: String = "user://t092-native-preferences.bin"
 var checks: int = 0
 var failures: int = 0
 

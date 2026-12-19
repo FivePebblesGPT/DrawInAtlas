@@ -24,7 +24,7 @@ class T093DiscoveryContracts(unittest.TestCase):
         shell = (ROOT / "addons/drawing/workspace.gd").read_text()
         history = (ROOT / "addons/drawing/object_root_history.gd").read_text()
         browser = (ROOT / "addons/drawing/asset_browser_panel.gd").read_text()
-        self.assertIn("drawing-recent-objects-root-v1.json", shell)
+        self.assertIn("drawing-recent-objects-root-v1.bin", shell)
         self.assertIn("_use_recent_objects_root", shell)
         self.assertIn("_chosen_objects_root", shell)
         self.assertIn("root_display", browser)

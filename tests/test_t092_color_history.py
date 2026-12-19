@@ -63,7 +63,7 @@ class T092ColorsHistoryTests(unittest.TestCase):
     def test_app_preference_is_separate_from_document_file(self) -> None:
         prefs = (ROOT / "addons/drawing/workspace_preferences.gd").read_text()
         shell = (ROOT / "addons/drawing/workspace.gd").read_text()
-        self.assertIn("user://drawing-workspace-preferences-v1.json", shell)
+        self.assertIn("user://drawing-workspace-preferences-v1.bin", shell)
         self.assertIn("func _load_preferences()", shell)
         self.assertIn("record_selection_history", prefs)
         self.assertIn('"Preferences…"', shell)

@@ -2,7 +2,7 @@ extends SceneTree
 ## T-251: native pointer, keyboard and framebuffer verification of the dock-owned
 ## toggle in both layout modes. X11 rendering is required; this is not owner UX signoff.
 
-const PREFS: String = "user://t251-dock-toggle-layout.json"
+const PREFS: String = "user://t251-dock-toggle-layout.bin"
 var checks: int = 0
 var failures: int = 0
 

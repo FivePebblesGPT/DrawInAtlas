@@ -1,6 +1,6 @@
 extends "t304_selection_menu_native.gd"
 ## Individual Window menu recovery with real native popup interaction.
-const PREFS: String = "user://t309-native-layout.json"
+const PREFS: String = "user://t309-native-layout.bin"
 
 func check(ok: bool, description: String) -> void:
 	checks += 1

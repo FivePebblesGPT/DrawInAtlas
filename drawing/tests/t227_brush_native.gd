@@ -5,8 +5,8 @@ const AREA: Rect2i = Rect2i(-96, -80, 192, 160)
 const PATH: Array[Vector2] = [Vector2(-48.5, 0.5), Vector2(-32.5, 0.5),
 	Vector2(-16.5, 0.5), Vector2(0.5, 0.5), Vector2(16.5, 0.5),
 	Vector2(32.5, 0.5), Vector2(48.5, 0.5)]
-const PREF_PATH: String = "user://t227-brush-preferences.json"
-const LAYOUT_PATH: String = "user://t227-brush-layout.json"
+const PREF_PATH: String = "user://t227-brush-preferences.bin"
+const LAYOUT_PATH: String = "user://t227-brush-layout.bin"
 const SAVE_PATH: String = "user://t227-density-native.drawing"
 var checks: int = 0
 var failures: int = 0

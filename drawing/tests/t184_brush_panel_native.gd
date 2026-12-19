@@ -6,8 +6,8 @@ extends SceneTree
 const SETTINGS: Script = preload("res://addons/drawing/brush_settings.gd")
 const PREFERENCES: Script = preload("res://addons/drawing/workspace_preferences.gd")
 const AREA: Rect2i = Rect2i(-80, -40, 160, 80)
-const PREF_PATH: String = "user://t184-brush-panel-preferences.json"
-const LAYOUT_PATH: String = "user://t184-brush-panel-layout.json"
+const PREF_PATH: String = "user://t184-brush-panel-preferences.bin"
+const LAYOUT_PATH: String = "user://t184-brush-panel-layout.bin"
 const PATH: Array[Vector2] = [Vector2(-27.5, 0.5), Vector2(-16.5, 0.5),
 	Vector2(-5.5, 0.5), Vector2(5.5, 0.5), Vector2(16.5, 0.5), Vector2(27.5, 0.5)]
 
