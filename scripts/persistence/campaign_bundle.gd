@@ -4,8 +4,8 @@ extends RefCounted
 ## contain the existing validated metadata scene and sparse Drawing manifests.
 ## No cross-file rename is treated as an atomic transaction.
 
-const ROOT_SCHEMA: String = "atlas-campaign-root-v2"
-const GENERATION_SCHEMA: String = "atlas-campaign-generation-v2"
+const ROOT_SCHEMA: String = "atlas-campaign-root-v3"
+const GENERATION_SCHEMA: String = "atlas-campaign-generation-v3"
 const MAGIC: String = "DIACAMP2"
 const MAX_ROOT_BYTES: int = 4096
 const MAX_INDEX_BYTES: int = 16777216
@@ -142,7 +142,7 @@ static func _verify_objects(index: Dictionary, directory: String) -> DrawingResu
 	var required_fonts: Dictionary = {}
 	for record: Variant in index["assets"]:
 		if not record is Dictionary or not AtlasObjectLibrary._id(record.get("id")) \
-				or not record.get("revision") is int or not AtlasObjectLibrary._integer(record["revision"]) \
+				or not AtlasObjectLibrary._integer(record.get("revision")) \
 				or record["revision"] < 1 or not _hex(record.get("sha256")):
 			return DrawingResult.failure("OBJECTS", "Malformed asset record")
 		var relative: String = "Objects/%s/v%06d.drawing" % [record["id"], record["revision"]]
@@ -219,6 +219,11 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 	var io: AtlasStoreIO = injection if injection != null else AtlasStoreIO.new()
 	if not _safe(directory, "Drawings/generations") or not _safe(directory, "Objects") or not _safe(directory, "Fonts"):
 		return DrawingResult.failure("PATH", "Unsafe project directory")
+	var object_lease: String = ""
+	if library != null:
+		if library.campaign_path != path or not library._index_unchanged():
+			return DrawingResult.failure("STALE_INDEX", "Object registry changed; reload before saving the campaign")
+		object_lease = library._index_hash
 	var objects: Dictionary = library.export_index() if library != null else {"schema": AtlasObjectLibrary.SCHEMA, "assets": [], "instances": []}
 	var valid_objects: DrawingResult = _verify_objects(objects, directory)
 	if not valid_objects.ok:
@@ -345,8 +350,8 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 		var content: PackedByteArray = scene
 		var relative: String = prefix + "campaign.scn"
 		if named != "campaign":
-			var encoded: DrawingResult = DrawingBinaryRecord.pack(registry_index if named == "registry" else objects,
-				MAGIC, MAX_INDEX_BYTES)
+			var encoded: DrawingResult = AtlasObjectLibrary.pack_index(objects) if named == "objects" \
+				else DrawingBinaryRecord.pack(registry_index, MAGIC, MAX_INDEX_BYTES)
 			if not encoded.ok:
 				return encoded
 			content = encoded.value
@@ -372,7 +377,7 @@ static func save(campaign: AtlasCampaign, registry: AtlasDrawingRegistry,
 	if not encoded_root.ok:
 		return encoded_root
 	var new_root: PackedByteArray = encoded_root.value
-	var published: DrawingResult = _publish_root(path, observed, new_root, live_refs, io)
+	var published: DrawingResult = _publish_root(path, observed, new_root, live_refs, library, object_lease, io)
 	if not published.ok:
 		return published
 	# The pointer commit is the only publication point; only now mark savepoints.
@@ -409,7 +414,7 @@ static func _replace_pointer(path: String, bytes: PackedByteArray, io: AtlasStor
 
 
 static func _publish_root(path: String, observed: String, bytes: PackedByteArray,
-		live_refs: Dictionary, io: AtlasStoreIO) -> DrawingResult:
+		live_refs: Dictionary, library: AtlasObjectLibrary, object_lease: String, io: AtlasStoreIO) -> DrawingResult:
 	var head_path: String = root_path(path)
 	var backup: String = backup_path(path)
 	var lock_path: String = head_path + ".lock"
@@ -431,6 +436,15 @@ static func _publish_root(path: String, observed: String, bytes: PackedByteArray
 	var verified_head: AtlasStoreResult = _load_pointer(path, head_path, head, io)
 	if verified_head.error != OK and (head.value["present"] or backup_exists) and _load_one(path, backup, io).error != OK:
 		return DrawingResult.failure("ROOT", "Existing root is corrupt and cannot be safely replaced")
+	# Checkpoint the exact working registry observed before staging. Keep this
+	# lease through root publication so Source Save cannot race the checkpoint.
+	var locked_objects: DrawingResult
+	if library != null:
+		locked_objects = library._acquire_index_lease()
+		if not locked_objects.ok:
+			return locked_objects
+		if library._index_hash != object_lease or not library._index_unchanged():
+			return DrawingResult.failure("STALE_INDEX", "Object registry changed during campaign staging")
 	for record: Dictionary in live_refs.values():
 		var document: DrawingDocument = record["document"]
 		if document.revision != record["revision"] or not document._native_save_projection_matches():
@@ -485,7 +499,8 @@ static func _verify_generation(directory: String, pointer: Dictionary, io: Atlas
 	var object_bytes: DrawingResult = _read_ref(directory, index.get("objects"), generation_dir, MAX_INDEX_BYTES)
 	if not object_bytes.ok:
 		return object_bytes
-	var object_record: DrawingResult = DrawingBinaryRecord.unpack(object_bytes.value, MAGIC, MAX_INDEX_BYTES)
+	var object_record: DrawingResult = DrawingBinaryRecord.unpack(object_bytes.value,
+		AtlasObjectLibrary.INDEX_MAGIC, AtlasObjectLibrary.INDEX_LIMIT)
 	if not object_record.ok:
 		return object_record
 	var objects: Dictionary = object_record.value
@@ -585,13 +600,16 @@ static func load(path: String, injection: AtlasStoreIO = null) -> AtlasStoreResu
 		return AtlasStoreResult.failure(ERR_INVALID_PARAMETER, "Expected absolute .scn path", path)
 	var io: AtlasStoreIO = injection if injection != null else AtlasStoreIO.new()
 	var captured: DrawingResult = _read_pointer(root_path(path))
+	var working: DrawingResult = AtlasObjectLibrary.new(path).capture_working_index()
 	var head: AtlasStoreResult = _load_pointer(path, root_path(path), captured, io)
 	if head.error == OK:
 		head.registry._loaded_root_digest = captured.value["digest"]
+		head.library.bind_working_lease(working)
 		return head
 	var backup: AtlasStoreResult = _load_one(path, backup_path(path), io)
 	if backup.error == OK:
 		backup.recovered = true
+		backup.library.bind_working_lease(working)
 		# Lease the captured head, even when the document was restored from a
 		# different root. Do not silently adopt a later writer's generation.
 		backup.registry._loaded_root_digest = captured.value["digest"] if captured.ok else "unreadable"

@@ -1,14 +1,15 @@
 class_name AtlasObjectLibrary
 extends RefCounted
 ## T-060: Atlas-owned Object Asset registry. Drawing owns all editable content.
-## Objects/<campaign-file>.atlas-object-index.json is a transitional portable
-## root for this component; T-066 integrates it with the campaign generation root.
+## The binary working registry publishes Object operations immediately.
+## Campaign generations keep immutable checkpoints of this same record.
 
 signal asset_published(asset_id: String, revision: int)
 signal instances_changed(instance_ids: Array[String])
 signal child_graph_changed(asset_id: String, dependent_source_ids: Array[String])
 
-const SCHEMA: String = "atlas-objects-v1"
+const SCHEMA: String = "atlas-objects-v2"
+const INDEX_MAGIC: String = "DIAOBJ02"
 const INDEX_LIMIT: int = 16777216
 const MAX_ENTRIES: int = 10000
 const CHILD_GRAPH: Script = preload("res://scripts/objects/object_child_graph.gd")
@@ -23,7 +24,7 @@ var publication_guard: Callable
 var _assets: Dictionary[String, Dictionary] = {}
 var _instances: Dictionary[String, AtlasObjectInstance] = {}
 var _cache: Dictionary[String, DrawingDocument] = {}
-## Optimistic guard for a second process/library handle. T-066 adds a lease.
+## Exact observed bytes, checked again under the native publication lease.
 var _index_hash: String = ""
 
 
@@ -62,8 +63,7 @@ static func _metadata_valid(metadata: Dictionary) -> bool:
 
 
 static func _integer(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value)) \
-		and value >= 0 and value <= 2147483647 and floorf(float(value)) == float(value)
+	return value is int and value >= 0 and value <= 2147483647
 
 
 static func _valid_frame(record: Dictionary) -> bool:
@@ -81,8 +81,7 @@ static func _valid_frame(record: Dictionary) -> bool:
 
 
 static func _signed_frame_integer(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value)) and \
-		absf(float(value)) <= 1000000000.0 and floorf(float(value)) == float(value)
+	return value is int and value >= -1000000000 and value <= 1000000000
 
 
 func _relative(asset_id: String, version: int) -> String:
@@ -93,8 +92,12 @@ func _absolute(relative: String) -> String:
 	return campaign_path.get_base_dir().path_join(relative)
 
 
+static func index_filename(campaign_filename: String) -> String:
+	return campaign_filename + DrawingAssetBrowserIndex.ATLAS_INDEX_SUFFIX
+
+
 func _index_path() -> String:
-	return root_path.path_join(campaign_path.get_file() + ".atlas-object-index.json")
+	return root_path.path_join(index_filename(campaign_path.get_file()))
 
 
 ## Reject symlinks at the project/asset boundary: canonical relative
@@ -102,13 +105,16 @@ func _index_path() -> String:
 func _linked_component(asset_id: String = "", version: int = 0) -> bool:
 	if not _ready_path():
 		return true
-	var parent: DirAccess = DirAccess.open(campaign_path.get_base_dir())
-	if parent != null and parent.is_link("Objects"):
-		return true
+	var current: String = root_path
+	while current != current.get_base_dir():
+		var parent: DirAccess = DirAccess.open(current.get_base_dir())
+		if parent != null and parent.is_link(current.get_file()):
+			return true
+		current = current.get_base_dir()
 	var object_dir: DirAccess = DirAccess.open(root_path)
 	if object_dir == null:
 		return false
-	if object_dir.is_link(_index_path().get_file()):
+	if object_dir.is_link(_index_path().get_file()) or object_dir.is_link(_index_path().get_file() + ".lock"):
 		return true
 	if asset_id.is_empty():
 		return false
@@ -119,11 +125,38 @@ func _linked_component(asset_id: String = "", version: int = 0) -> bool:
 
 
 func _index_unchanged() -> bool:
-	if _linked_component():
+	if _linked_component() or _retired_index_exists():
+		return false
+	if DirAccess.dir_exists_absolute(_index_path()):
 		return false
 	if not FileAccess.file_exists(_index_path()):
 		return _index_hash.is_empty()
-	return not _index_hash.is_empty() and FileAccess.get_sha256(_index_path()) == _index_hash
+	var length: int = FileAccess.get_size(_index_path())
+	return length > 0 and length <= INDEX_LIMIT and FileAccess.get_sha256(_index_path()) == _index_hash
+
+
+func _retired_index_exists() -> bool:
+	var directory: DirAccess = DirAccess.open(root_path)
+	if directory == null:
+		return false
+	var retired: String = campaign_path.get_file() + DrawingAssetBrowserIndex.RETIRED_ATLAS_INDEX_SUFFIX
+	return directory.file_exists(retired) or directory.dir_exists(retired) or directory.is_link(retired)
+
+
+func _acquire_index_lease() -> DrawingResult:
+	if _linked_component():
+		return DrawingResult.failure("PATH", "Unsafe Object registry path")
+	if _retired_index_exists():
+		return DrawingResult.failure("FORMAT", "Legacy JSON Object indexes are unsupported")
+	if DirAccess.make_dir_recursive_absolute(root_path) != OK:
+		return DrawingResult.failure("WRITE", "Cannot create Objects directory")
+	if not ClassDB.class_exists("DrawingFileLease"):
+		return DrawingResult.failure("LOCK", "Native Object publication lease is unavailable")
+	var lease: RefCounted = ClassDB.instantiate("DrawingFileLease") as RefCounted
+	var status: int = lease.call("try_acquire", _index_path() + ".lock")
+	if status != OK:
+		return DrawingResult.failure("BUSY" if status == ERR_BUSY else "LOCK", "Cannot acquire Object publication lease")
+	return DrawingResult.success(lease)
 
 
 func asset_ids() -> Array[String]:
@@ -541,13 +574,26 @@ func repair_placeholder(instance_id: String, expected_generation: String,
 
 
 func export_index() -> Dictionary:
-	var assets: Array[Dictionary] = []
-	var instances: Array[Dictionary] = []
-	for asset_id: String in asset_ids():
-		assets.append(_assets[asset_id].duplicate(true))
-	for instance_id: String in instance_ids():
-		instances.append(_instances[instance_id].as_record())
-	return {"schema": SCHEMA, "assets": assets, "instances": instances}
+	return _index_record(_assets, _instances)
+
+
+static func _index_record(assets: Dictionary[String, Dictionary],
+		instances: Dictionary[String, AtlasObjectInstance]) -> Dictionary:
+	var asset_rows: Array[Dictionary] = []
+	var instance_rows: Array[Dictionary] = []
+	var keys: Array[String] = assets.keys()
+	keys.sort()
+	for id: String in keys:
+		asset_rows.append(assets[id].duplicate(true))
+	keys = instances.keys()
+	keys.sort()
+	for id: String in keys:
+		instance_rows.append(instances[id].as_record())
+	return {"schema": SCHEMA, "assets": asset_rows, "instances": instance_rows}
+
+
+static func pack_index(record: Dictionary) -> DrawingResult:
+	return DrawingBinaryRecord.pack(record, INDEX_MAGIC, INDEX_LIMIT)
 
 
 ## Copy the currently published Objects component to a different campaign
@@ -582,7 +628,7 @@ func copy_objects_to(destination_campaign_path: String) -> DrawingResult:
 		return DrawingResult.failure("COPY_STAGE", "Cannot reserve a new Objects staging directory")
 	var copied_files: Array[String] = []
 	var copied_dirs: Array[String] = []
-	var copied_index: String = stage.path_join(destination.get_file() + ".atlas-object-index.json")
+	var copied_index: String = stage.path_join(index_filename(destination.get_file()))
 	var copy_error: String = ""
 	for source_id: String in asset_ids():
 		if not _index_unchanged() or not _asset_available(source_id):
@@ -626,40 +672,32 @@ func copy_objects_to(destination_campaign_path: String) -> DrawingResult:
 	return DrawingResult.success({"sources": _assets.size(), "placements": _instances.size()})
 
 
-## Only this root index is written atomically; campaign-wide publication is T-066.
+## Publish the working registry after all immutable source files are staged.
 func _commit_index(assets: Dictionary[String, Dictionary],
 		instances: Dictionary[String, AtlasObjectInstance]) -> DrawingResult:
 	if not _ready_path():
 		return DrawingResult.failure("PATH", "Absolute campaign file path required")
 	if not _index_unchanged():
 		return DrawingResult.failure("STALE_INDEX", "Registry changed outside this library handle; reload first")
-	var payload: Dictionary = {"schema": SCHEMA, "assets": [], "instances": []}
-	var keys: Array[String] = assets.keys()
-	keys.sort()
-	for key: String in keys:
-		payload["assets"].append(assets[key].duplicate(true))
-	keys = instances.keys()
-	keys.sort()
-	for key: String in keys:
-		payload["instances"].append(instances[key].as_record())
-	var bytes: PackedByteArray = JSON.stringify(payload).to_utf8_buffer()
-	if bytes.size() > INDEX_LIMIT:
-		return DrawingResult.failure("INDEX_LIMIT", "Object registry is too large")
+	var observed: String = _index_hash
+	if assets.size() > MAX_ENTRIES or instances.size() > MAX_ENTRIES:
+		return DrawingResult.failure("INDEX_LIMIT", "Too many Object registry entries")
+	var encoded: DrawingResult = pack_index(_index_record(assets, instances))
+	if not encoded.ok:
+		return encoded
 	if publication_guard.is_valid() and not bool(publication_guard.call()):
 		return DrawingResult.failure("PUBLISH", "Registry publication was rejected")
-	if DirAccess.make_dir_recursive_absolute(root_path) != OK:
-		return DrawingResult.failure("WRITE", "Cannot create Objects directory")
+	var lease: DrawingResult = _acquire_index_lease()
+	if not lease.ok:
+		return lease
+	if _index_hash != observed or not _index_unchanged():
+		return DrawingResult.failure("STALE_INDEX", "Registry changed while staging")
+	var bytes: PackedByteArray = encoded.value
 	var pending: String = _index_path() + ".pending-" + DrawingDocument.new_id()
-	var file: FileAccess = FileAccess.open(pending, FileAccess.WRITE)
-	if file == null:
-		return DrawingResult.failure("WRITE", "Cannot stage object registry")
-	file.store_buffer(bytes)
-	file.flush()
-	var error: Error = file.get_error()
-	file.close()
-	if error != OK:
+	var storage: AtlasStoreIO = AtlasStoreIO.new()
+	if storage.write_bytes(pending, bytes) != OK or storage.read_bytes(pending) != bytes:
 		DirAccess.remove_absolute(pending)
-		return DrawingResult.failure("WRITE", "Cannot flush object registry")
+		return DrawingResult.failure("WRITE", "Cannot stage Object registry")
 	if not _index_unchanged():
 		DirAccess.remove_absolute(pending)
 		return DrawingResult.failure("STALE_INDEX", "Registry changed while staging")
@@ -668,7 +706,7 @@ func _commit_index(assets: Dictionary[String, Dictionary],
 		return DrawingResult.failure("WRITE", "Cannot replace object registry")
 	_assets = assets
 	_instances = instances
-	_index_hash = FileAccess.get_sha256(_index_path())
+	_index_hash = DrawingBinaryRecord.digest(bytes).hex_encode()
 	return DrawingResult.success()
 
 
@@ -689,20 +727,58 @@ func _instances_copy() -> Dictionary[String, AtlasObjectInstance]:
 ## Validate all paths by reconstructing the canonical relative path, never by
 ## joining untrusted index strings. A same-name replacement fails its checksum.
 func load() -> DrawingResult:
+	var captured: DrawingResult = capture_working_index()
+	if not captured.ok:
+		return captured
+	if captured.value["digest"].is_empty():
+		return DrawingResult.failure("MISSING_INDEX", "No Object registry for this campaign folder")
+	var restored: DrawingResult = load_snapshot(captured.value["record"])
+	if restored.ok:
+		_index_hash = captured.value["digest"]
+	return restored
+
+
+## Decode the exact bounded bytes that confer the working registry lease.
+func capture_working_index() -> DrawingResult:
 	if not _ready_path() or _linked_component():
 		return DrawingResult.failure("PATH", "Unsafe or absent campaign/Objects directory")
+	if _retired_index_exists():
+		return DrawingResult.failure("FORMAT", "Legacy JSON Object indexes are unsupported")
 	var filename: String = _index_path()
+	if DirAccess.dir_exists_absolute(filename):
+		return DrawingResult.failure("PATH", "Object registry path is a directory")
 	if not FileAccess.file_exists(filename):
-		return DrawingResult.failure("MISSING_INDEX", "No Object registry for this campaign folder")
+		return DrawingResult.success({"digest": "", "record": {}})
 	var file: FileAccess = FileAccess.open(filename, FileAccess.READ)
-	if file == null or file.get_length() > INDEX_LIMIT:
-		return DrawingResult.failure("INDEX", "Object registry is unreadable or too large")
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if file == null:
+		return DrawingResult.failure("INDEX", "Object registry is unreadable")
+	var length: int = file.get_length()
+	if length <= 0 or length > INDEX_LIMIT:
+		file.close()
+		return DrawingResult.failure("INDEX_LIMIT", "Object registry is empty or too large")
+	var bytes: PackedByteArray = file.get_buffer(length)
 	file.close()
-	if not parsed is Dictionary or parsed.get("schema") != SCHEMA \
-		or not parsed.get("assets") is Array or not parsed.get("instances") is Array:
-		return DrawingResult.failure("INDEX", "Unsupported object registry")
-	return load_snapshot(parsed)
+	if bytes.size() != length:
+		return DrawingResult.failure("INDEX", "Object registry is truncated")
+	var parsed: DrawingResult = DrawingBinaryRecord.unpack(bytes, INDEX_MAGIC, INDEX_LIMIT)
+	if not parsed.ok:
+		return parsed
+	return DrawingResult.success({"digest": DrawingBinaryRecord.digest(bytes).hex_encode(), "record": parsed.value})
+
+
+## A campaign Load restores only the frozen rows but remembers the exact
+## working head it observed. An unreadable head grants no write permission.
+func bind_working_lease(captured: DrawingResult) -> void:
+	_index_hash = "unreadable"
+	if not captured.ok:
+		return
+	var digest: String = captured.value["digest"]
+	if digest.is_empty():
+		_index_hash = ""
+		return
+	var verified: AtlasObjectLibrary = AtlasObjectLibrary.new(campaign_path)
+	if verified.load_snapshot(captured.value["record"]).ok:
+		_index_hash = digest
 
 
 ## Restore an immutable campaign generation independently of a later component index.
@@ -726,12 +802,11 @@ func load_snapshot(snapshot: Dictionary) -> DrawingResult:
 		if not _id(asset_id) or not _integer(revision) or revision < 1 or assets.has(asset_id) \
 				or not _valid_frame(row) \
 				or not row.get("name") is String or not row.get("sha256") is String \
-				or (row["sha256"] as String).length() != 64 or row.get("path") != _relative(asset_id, revision):
+				or not DrawingChunkStore.valid_digest(row["sha256"]) or row.get("path") != _relative(asset_id, revision):
 			return DrawingResult.failure("INDEX", "Invalid asset ID, revision or path")
 		assets[asset_id] = row.duplicate(true)
 		assets[asset_id]["origin"] = row.get("origin", [0, 0])
 		assets[asset_id]["bounds"] = row.get("bounds", [0, 0, 0, 0])
-		assets[asset_id]["revision"] = int(revision)
 	for value: Variant in instance_records:
 		if not value is Dictionary:
 			return DrawingResult.failure("INDEX", "Malformed instance")
@@ -751,13 +826,12 @@ func load_snapshot(snapshot: Dictionary) -> DrawingResult:
 		for number: Variant in elements:
 			if not (number is float or number is int) or not is_finite(float(number)):
 				return DrawingResult.failure("INDEX", "Non-finite placement")
-		row["revision"] = int(row["revision"])
 		var item: AtlasObjectInstance = AtlasObjectInstance.from_record(row)
 		if not _transform_valid(item.transform) or instances.has(item.id):
 			return DrawingResult.failure("INDEX", "Invalid or duplicate placement")
 		instances[item.id] = item
 	# Validate all nested-reference edges before replacing live registry state.
-	# Old indexes without children remain valid and keep their original schema.
+	# A flat registry may omit child records.
 	var graph: DrawingResult = CHILD_GRAPH.validate(assets)
 	if not graph.ok:
 		return graph
@@ -765,7 +839,7 @@ func load_snapshot(snapshot: Dictionary) -> DrawingResult:
 	_assets = assets
 	_instances = instances
 	_cache.clear()
-	_index_hash = FileAccess.get_sha256(_index_path()) if FileAccess.file_exists(_index_path()) else ""
+	_index_hash = "unbound"
 	return DrawingResult.success({"assets": assets.size(), "instances": instances.size()})
 
 
@@ -794,7 +868,9 @@ func _clone_document(source: DrawingDocument, fresh_ids: bool) -> DrawingResult:
 func _discard_staged(record: Dictionary) -> void:
 	var id: String = record["id"]
 	var relative: String = record["path"]
-	if not _assets.has(id) or _assets[id]["path"] != relative:
+	if (not _assets.has(id) or _assets[id]["path"] != relative) and \
+			not _linked_component(id, record["revision"]) and \
+			FileAccess.get_sha256(_absolute(relative)) == record["sha256"]:
 		DirAccess.remove_absolute(_absolute(relative))
 
 
@@ -806,6 +882,11 @@ func _stage_asset(source: DrawingDocument, asset_id: String,
 	var dir: String = root_path.path_join(asset_id)
 	if _linked_component(asset_id, version):
 		return DrawingResult.failure("PATH", "Object file or parent directory is a symlink")
+	var lease: DrawingResult = _acquire_index_lease()
+	if not lease.ok:
+		return lease
+	if not _index_unchanged():
+		return DrawingResult.failure("STALE_INDEX", "Registry changed before staging the source")
 	if DirAccess.make_dir_recursive_absolute(dir) != OK:
 		return DrawingResult.failure("WRITE", "Cannot stage asset directory")
 	var relative: String = _relative(asset_id, version)
@@ -1009,8 +1090,10 @@ func begin_draft(asset_id: String, origin_instance_id: String = "") -> DrawingRe
 ## Private edits become visible to every linked instance only after publication.
 func save_draft(draft: AtlasObjectDraft) -> DrawingResult:
 	if draft == null or not _assets.has(draft.source_id) or \
-		_assets[draft.source_id]["revision"] != draft.source_revision:
+			_assets[draft.source_id]["revision"] != draft.source_revision:
 		return DrawingResult.failure("STALE_SOURCE", "Published source changed since draft opened")
+	if not _asset_available(draft.source_id):
+		return DrawingResult.failure("STALE_SOURCE", "Published source bytes changed since draft opened")
 	var detached: DrawingResult = _clone_document(draft.document, false)
 	if not detached.ok:
 		return detached
@@ -1718,7 +1801,7 @@ func delete_asset(asset_id: String, policy: String,
 		return DrawingResult.failure("DELETE", "Unknown asset or deletion policy")
 	if not expected_preview.is_empty():
 		var current: DrawingResult = preview_delete_asset(asset_id)
-		if not current.ok or JSON.stringify(current.value) != JSON.stringify(expected_preview):
+		if not current.ok or current.value != expected_preview:
 			return DrawingResult.failure("STALE_SOURCE", "Source or bindings changed since confirmation opened")
 	var next_assets: Dictionary[String, Dictionary] = _assets_copy()
 	var next_instances: Dictionary[String, AtlasObjectInstance] = _instances_copy()

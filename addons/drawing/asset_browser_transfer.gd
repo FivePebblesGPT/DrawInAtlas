@@ -60,7 +60,7 @@ static func import_file(index: DrawingAssetBrowserIndex, source_path: String) ->
 		examined += 1
 		if examined > DrawingAssetBrowserIndex.MAX_CANDIDATES:
 			break
-		if not directory.current_is_dir() and filename.ends_with(".atlas-object-index.json"):
+		if DrawingAssetBrowserIndex.atlas_registry_marker(filename):
 			atlas_registry = true
 	directory.list_dir_end()
 	if examined > DrawingAssetBrowserIndex.MAX_CANDIDATES:

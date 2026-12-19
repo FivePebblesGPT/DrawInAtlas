@@ -137,7 +137,68 @@ func _run() -> void:
 	third.publication_guard = Callable()
 	check(third.import_portable_source(aborted_path).ok and third.asset_exists(aborted.id),
 		"a failed import is safely retryable once the publication guard clears")
+	_binary_registry_contract(third, doc.id)
 	var output: String = "T065_PORTABLE_PASSED %d checks, failures=%d" % [checks, failures]
 	_erase_tree(folder)
 	print(output)
 	quit(0 if failures == 0 else 1)
+
+
+func _binary_registry_contract(library: AtlasObjectLibrary, source_id: String) -> void:
+	var io: AtlasStoreIO = AtlasStoreIO.new()
+	var index_path: String = library._index_path()
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(index_path)
+	var parsed: DrawingResult = DrawingBinaryRecord.unpack(bytes, AtlasObjectLibrary.INDEX_MAGIC,
+		AtlasObjectLibrary.INDEX_LIMIT)
+	check(index_path.ends_with(".bin") and bytes.slice(0, 8).get_string_from_ascii() == "DIAOBJ02" and
+		parsed.ok and parsed.value == library.export_index(), "working registry uses one typed binary record")
+	if not parsed.ok:
+		return
+	var retired: String = library.root_path.path_join(library.campaign_path.get_file() +
+		DrawingAssetBrowserIndex.RETIRED_ATLAS_INDEX_SUFFIX)
+	var json_fixture: PackedByteArray = '{"schema":"atlas-objects-v1","assets":[],"instances":[]}'.to_utf8_buffer()
+	check(io.write_bytes(retired, json_fixture) == OK, "place a retired sibling index")
+	var observer: AtlasObjectLibrary = AtlasObjectLibrary.new(library.campaign_path)
+	check(observer.load().code == "FORMAT" and not observer.create_asset(DrawingDocument.new(), "Rejected").ok and
+		FileAccess.get_file_as_bytes(retired) == json_fixture and FileAccess.get_file_as_bytes(index_path) == bytes,
+		"retired JSON cannot supply or replace a working registry")
+	check(DirAccess.remove_absolute(retired) == OK, "remove retired test fixture")
+	for offset: int in [0, 8, 20, 24]:
+		var damaged: PackedByteArray = bytes.duplicate()
+		damaged[offset] ^= 0xff
+		check(io.write_bytes(index_path, damaged) == OK and not library.load().ok and
+			library.export_index() == parsed.value, "bad header at %d cannot replace live Object state" % offset)
+	var oversized: FileAccess = FileAccess.open(index_path, FileAccess.WRITE)
+	check(oversized != null and oversized.resize(AtlasObjectLibrary.INDEX_LIMIT + 1) == OK,
+		"create oversized registry without allocating its contents")
+	if oversized != null:
+		oversized.close()
+	check(library.load().code == "INDEX_LIMIT" and library.export_index() == parsed.value,
+		"oversized registry fails before reading or discarding live state")
+	check(io.write_bytes(index_path, bytes) == OK and observer.load().ok,
+		"restore valid binary bytes and capture a second writer's lease")
+
+	var draft: DrawingResult = library.begin_draft(source_id)
+	if draft.ok:
+		var published: String = library._absolute(library.asset_info(source_id)["path"])
+		var original: PackedByteArray = FileAccess.get_file_as_bytes(published)
+		check(io.write_bytes(published, "replaced source".to_utf8_buffer()) == OK and
+			library.save_draft(draft.value).code == "STALE_SOURCE" and FileAccess.get_file_as_bytes(index_path) == bytes,
+			"source replacement cannot be covered up by a new immutable revision")
+		check(io.write_bytes(published, original) == OK, "restore exact immutable revision")
+	else:
+		check(false, "open a source draft before replacement")
+
+	var lease: RefCounted = ClassDB.instantiate("DrawingFileLease") as RefCounted
+	check(lease.call("try_acquire", index_path + ".lock") == OK and
+		library.place(source_id, "world", "first", "D0").code == "BUSY" and
+		FileAccess.get_file_as_bytes(index_path) == bytes, "contending writer cannot replace the binary registry")
+	lease = null
+	library.publication_guard = func() -> bool:
+		return observer.place(source_id, "world", "first", "D0").ok
+	var raced: DrawingResult = library.place(source_id, "world", "first", "D0")
+	library.publication_guard = Callable()
+	check(raced.code == "STALE_INDEX" and observer.instance_ids().size() == 2 and
+		library.instance_ids().size() == 1, "late compare rejects the stale candidate without publishing its placement")
+	check(library.load().ok and library.export_index() == observer.export_index(),
+		"reload adopts only the winning publication")

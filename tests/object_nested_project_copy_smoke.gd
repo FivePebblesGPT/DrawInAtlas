@@ -89,8 +89,7 @@ func _run() -> void:
 	_check(original.export_index() == initial, "copy does not mutate original registry")
 	var copy: AtlasObjectLibrary = AtlasObjectLibrary.new(clone_dir.path_join("Campaign.scn"))
 	_check(copy.load().ok, "load clone using destination campaign-relative registry path")
-	_check(FileAccess.get_sha256(original_dir.path_join("Objects/Campaign.scn.atlas-object-index.json")) ==
-		FileAccess.get_sha256(clone_dir.path_join("Objects/Campaign.scn.atlas-object-index.json")),
+	_check(FileAccess.get_file_as_bytes(original._index_path()) == FileAccess.get_file_as_bytes(copy._index_path()),
 		"copy preserves the exact canonical index bytes, references and IDs")
 	_check(copy.children_revision(aid) == 2 and copy.children_revision(bid) == 1 and \
 		copy.children_for_asset(aid).size() == 2, "parent child revisions and sibling order survive copy")
@@ -149,7 +148,7 @@ func _run() -> void:
 	_check(DirAccess.make_dir_absolute(collision_dir.path_join("Objects")) == OK,
 		"reserve preexisting destination Objects directory")
 	_check(not original.copy_objects_to(collision_dir.path_join("Campaign.scn")).ok and \
-		not FileAccess.file_exists(collision_dir.path_join("Objects/Campaign.scn.atlas-object-index.json")),
+		not FileAccess.file_exists(collision_dir.path_join("Objects").path_join(AtlasObjectLibrary.index_filename("Campaign.scn"))),
 		"preexisting Objects directory is never adopted or modified")
 	var removed: DrawingResult = copy.delete_asset(cid, "null")
 	_check(removed.ok and copy.children_for_asset(aid)[1]["status"] == "NULL" and \
@@ -172,7 +171,7 @@ func _run() -> void:
 		not DirAccess.dir_exists_absolute(corrupt_dir.path_join("Objects")),
 		"modified published bytes are never adopted by a second project copy")
 	_check(original.asset_exists(bid), "copy corruption never alters source project bytes")
-	var source_index: String = original_dir.path_join("Objects/Campaign.scn.atlas-object-index.json")
+	var source_index: String = original._index_path()
 	var before_hash: String = FileAccess.get_sha256(source_index)
 	var index_file: FileAccess = FileAccess.open(source_index, FileAccess.WRITE)
 	index_file.store_string("malformed index external update")

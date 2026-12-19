@@ -31,6 +31,7 @@ Project/
     generations/<generation-id>/objects.bin         linked instances + version refs
     manifests/<document-id>/<hash>.bin             immutable sparse layer/tree manifest
     chunks/<prefix>/<digest>.zst                   compressed straight RGBA8 pixels
+  Objects/Campaign.scn.atlas-object-index.bin     working Object registry, when published
   Objects/<asset-id>/vNNNNNN.drawing               immutable published source versions
   Fonts/<licensed-font-id>.ttf
   Fonts/OFL-1.1.txt

@@ -128,9 +128,20 @@ func _run() -> void:
 	_check(FileAccess.file_exists(destination.path_join("Objects/%s/v000001.drawing" % child_id)) and \
 		FileAccess.file_exists(destination.path_join("Objects/%s/v000002.drawing" % child_id)),
 		"retained preexisting Object source revisions copied, not just current revision")
-	_check(FileAccess.file_exists(destination.path_join("Objects/NewWorld.scn.atlas-object-index.json")) and \
-		not FileAccess.file_exists(destination.path_join("Objects/World.scn.atlas-object-index.json")),
-		"transitional Objects index retargeted to new campaign filename")
+	var copied_index: String = clone.library._index_path()
+	_check(FileAccess.get_file_as_bytes(copied_index) == FileAccess.get_file_as_bytes(library._index_path()) and \
+		not FileAccess.file_exists(destination.path_join("Objects").path_join(AtlasObjectLibrary.index_filename("World.scn"))) and \
+		not FileAccess.file_exists(copied_index + ".lock"),
+		"binary working index retargeted byte-for-byte; publication lease is not copied")
+	var cloned_pointer: DrawingResult = DrawingBinaryRecord.unpack(
+		FileAccess.get_file_as_bytes(AtlasCampaignBundle.root_path(dest_path)),
+		AtlasCampaignBundle.MAGIC, AtlasCampaignBundle.MAX_ROOT_BYTES)
+	var cloned_generation: DrawingResult = DrawingBinaryRecord.unpack(
+		FileAccess.get_file_as_bytes(destination.path_join(cloned_pointer.value["index"]["path"])),
+		AtlasCampaignBundle.MAGIC, AtlasCampaignBundle.MAX_INDEX_BYTES)
+	_check(cloned_generation.ok and FileAccess.get_file_as_bytes(destination.path_join(
+		cloned_generation.value["objects"]["path"])) == FileAccess.get_file_as_bytes(copied_index),
+		"generation checkpoint and working registry use byte-identical typed records")
 	var cloned_document: DrawingResult = clone.registry.document_at("world", "ground", 0)
 	_check(cloned_document.ok and cloned_document.value.read_pixel(layer, -511, 1023).value == 0x0038220c and \
 		cloned_document.value.read_pixel(layer, 2051, -3000).value == 0xff676563,
@@ -220,6 +231,24 @@ func _run() -> void:
 	restore.close()
 	_check(FileAccess.get_sha256(source_root) == source_hash,
 		"source generation restored after corruption fixture")
+	var placed_id: String = placed.value
+	var tag: int = 9007199254740992
+	_check(library.set_instance_metadata(placed_id, library.instance_info(placed_id)["revision"],
+		{"wide_tag": tag}).ok and AtlasCampaignBundle.save(campaign, registry, library, source_path).ok,
+		"checkpoint exactly typed placement metadata")
+	var saved_rows: Dictionary = library.export_index()
+	var changed_rows: Dictionary = saved_rows.duplicate(true)
+	changed_rows["instances"][0]["metadata"]["wide_tag"] = tag + 1
+	var swapped: DrawingResult = AtlasObjectLibrary.pack_index(changed_rows)
+	_check(swapped.ok and storage.write_bytes(library._index_path(), swapped.value) == OK,
+		"replace only one integer beyond JSON's exact range without advancing the placement revision")
+	var exact_target: String = folder.path_join("unequal-metadata/Copy.scn")
+	var unequal: DrawingResult = AtlasCampaignCopy.copy_portable(source_path, exact_target)
+	_check(unequal.code == "STALE_OBJECTS" and not DirAccess.dir_exists_absolute(exact_target.get_base_dir()),
+		"project copy detects a difference lost in a JSON numeric round-trip")
+	var saved_index: DrawingResult = AtlasObjectLibrary.pack_index(saved_rows)
+	_check(saved_index.ok and storage.write_bytes(library._index_path(), saved_index.value) == OK,
+		"restore the exact checkpointed working registry")
 	var unsaved_draft: DrawingResult = library.begin_draft(child_id)
 	_check(unsaved_draft.ok and library.save_draft(unsaved_draft.value).ok,
 		"publish an Object source revision without checkpointing campaign root")

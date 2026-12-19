@@ -1,9 +1,8 @@
-**2026-12-18 — binary campaign records:** [T-330 is Done](Tickets/T-330.md).
-The campaign root, backup, generation indexes, frozen registries and sparse
-manifests are binary, with checked recovery and a native publication lease.
-All 46 desktop CI steps passed locally. [T-329](Tickets/T-329.md) already
-made standalone and Object `.drawing` files binary-only.
-[T-331](Tickets/T-331.md) (transitional Object index) is now Ready; [T-332](Tickets/T-332.md)
+**2026-12-19 — binary Object registry:** [T-331 is Done](Tickets/T-331.md).
+Object operations publish one working binary registry, and campaign generations
+retain frozen checkpoints. Native Make and all 19 affected desktop CI steps
+passed locally. [T-329](Tickets/T-329.md) and [T-330](Tickets/T-330.md) completed
+the `.drawing` and campaign record conversions. [T-332](Tickets/T-332.md)
 (preferences) remains Ready. T-333 and T-334 remain Blocked. T-250 remains
 Manual Review pending owner approval.
 
@@ -657,7 +656,7 @@ Other feature/product tickets remain valid; no unrelated approval is assumed.
 
 | Ticket | Status | Scope / next gate | Hard dependencies |
 | --- | --- | --- | --- |
-| [T-331 · Eliminate transitional Object-index JSON persistence](Tickets/T-331.md) | Ready | Remove or replace transitional sidecar; keep a single authority and portable copies. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md) |
+| [T-331 · Eliminate transitional Object-index JSON persistence](Tickets/T-331.md) | Done | [One binary working registry, checkpoint leases and byte-exact copies](evidence/T-331-2026-12-19-binary-object-registry.md). | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md) |
 | [T-332 · Replace application preference JSON files with native configuration](Tickets/T-332.md) | Ready | Native dock/preferences/recent colors/Object root persistence. | [T-078](Tickets/T-078.md) |
 | [T-330 · Replace sparse Drawing manifests and Atlas generation records with binary](Tickets/T-330.md) | Done | [144 campaign, 48 Copy, native Save/Open and complete local CI](evidence/T-330-2026-12-18-binary-campaign-records.md). | [T-066](Tickets/T-066.md), [T-329](Tickets/T-329.md) |
 | [T-329 · Make standalone and registry-owned Drawing files binary-only](Tickets/T-329.md) | Done | [One binary codec; exact source authorization and campaign Object-font verification](evidence/T-329-2026-12-18-binary-drawing-only.md). | [T-310](Tickets/T-310.md), [T-315](Tickets/T-315.md) |

@@ -1,4 +1,4 @@
-# Portable Drawing and Atlas campaign storage — T-066 / T-330
+# Portable Drawing and Atlas campaign storage — T-066 / T-330 / T-331
 
 T-330 converts T-066's generation records to binary. The existing per-document stride and sparse per-tile `.zst` layout remain in use. T-067's recommendation of 512×512 tiles for new documents and segmented packs has not been deployed.
 
@@ -18,14 +18,16 @@ Project/
       objects.bin                # immutable Object Asset/instance index snapshot
     manifests/<document-id>/<manifest-sha256>.bin
     chunks/<prefix>/<canonical-tile-digest>.zst
-  Objects/<asset-id>/vNNNNNN.drawing  # independently published source versions
+  Objects/Campaign.scn.atlas-object-index.bin  # working Object registry, when published
+  Objects/<asset-id>/vNNNNNN.drawing           # independently published source versions
   Fonts/OFL-1.1.txt
   Fonts/<licensed-font-id>.ttf
 ```
 
-All generation references are project-relative, validated against symlinks, `..` and noncanonical paths, then SHA-256 verified before publication or acceptance. Root and generation schemas are `atlas-campaign-root-v2` and `atlas-campaign-generation-v2`; generic document metadata is `drawing-sparse-manifest-v2`. Atlas owns campaign membership and the `(map_id, floor_id, detail_id)` registry; the sparse codec has no Atlas dependency. The transitional Object-index sidecar is separate from the generation's frozen `objects.bin` snapshot and is tracked in T-331.
+All generation references are project-relative, validated against symlinks, `..` and noncanonical paths, then SHA-256 verified before publication or acceptance. Root and generation schemas are `atlas-campaign-root-v3` and `atlas-campaign-generation-v3`; generic document metadata is `drawing-sparse-manifest-v2`. Atlas owns campaign membership and the `(map_id, floor_id, detail_id)` registry; the sparse codec has no Atlas dependency.
 
-`DIACAMP2` (root, generation and frozen indexes) and `DIASPRS2` (sparse
+`DIACAMP2` (root, generation and Drawing index), `DIAOBJ02` (working and
+frozen Object indexes) and `DIASPRS2` (sparse
 document manifests) use the version-1, 56-byte [binary envelope](DRAWING_FILE_FORMAT.md#physical-envelope): eight-byte magic, little-endian version, compression, raw/stored lengths, stored SHA-256, then exactly one object-free Godot Variant dictionary (raw or Zstandard). The root is capped at 4 KiB; the other records at 16 MiB, both stored and decoded. Writers canonically order dictionary keys and preserve ordered sequences and typed values; the exact file bytes are hashed for immutable paths and cross-references. The retired JSON records are not read or migrated.
 
 Every active authored detail has exactly one stable internal document ID and a recorded rational pixel density and explicit **per-document tile stride**. A detail never painted has a logical identity but no raster manifest or chunk data. No D0 artwork is synthesized beneath an empty higher-detail level. Grid/entrance overlays remain Atlas-owned.
@@ -44,7 +46,16 @@ The binary manifest stores signed chunk coordinates as integer pairs. Native ras
 4. Take a short OS lock on `Campaign.atlas.lock` and recheck the head digest before publishing either pointer. Preserve the verified old head as backup, then commit with one root-pointer rename. Process exit releases the lock; the empty marker may remain and is not project data. A failed write/rename never advances in-memory document savepoints.
 5. On open, verify the head generation; on failure independently verify and recover the backup. Non-current data is retained for undo/recovery and can also be republished. A rejected concurrent writer retains its dirty document for manual resolution.
 
-Object version files are independently immutable and are referenced, not rewritten, when a campaign generation changes. Source Save/Save As publication and Atlas global undo remain T-060/T-054 ownership. Undo's saved variant B is retained even after unbinding it. **Automatic orphan/dead-generation garbage collection is deliberately disabled.** Future Optimize Project must trace all live, retained, and undo/history references before deleting anything; that compaction operation is not currently implemented.
+Object version files are independently immutable. Object operations publish
+to the single working registry under its own lease. Campaign Save snapshots
+that registry into `objects.bin` and rechecks the working lease before root
+publication. Campaign Open and recovery use the chosen generation's frozen
+rows and capture the working digest for later writes; they never overwrite
+or adopt newer working rows as part of Open. A malformed working index cannot
+grant a write lease. Whole-project Copy refuses an uncheckpointed working
+index and checks the exact copied registry bytes. Undo retains a saved
+variant after unbinding it. **Automatic orphan/dead-generation garbage
+collection is deliberately disabled.**
 
 Copy or rename the **entire enclosing project directory**. A partial copy cannot be treated as a complete project. Recovery covers tested interrupted writes and atomic renames; it is not a universal guarantee of power-loss durability. The old native `.scn` codec remains a historical test path. There is no migration.
 
@@ -53,7 +64,7 @@ Copy or rename the **entire enclosing project directory**. A partial copy cannot
 Project startup validates the indexes, briefly checks each referenced layer
 tree and hashes the compressed tile files. It does not inflate raster tiles
 or keep those documents resident. `AtlasDrawingRegistry` opens each authored
-detail on demand; the layer panel uses verified blank/authored metadata.
+detail lazily; the layer panel uses verified blank/authored metadata.
 Since T-316, every verified tile read from a sparse manifest is admitted to
 the per-document Rust owner before publishing its Godot projection.
 Read-only admissions consume the native 256 MiB aggregate tile/transaction/history budget, independently of the chunk decoder LRU. T-317 trims pristine reloadable sources on quiescent renderer misses (192 MiB high-water, 128 MiB target, up to 256 candidates), preserving original refs, native history, dirty bytes and logical manifest. Active edits and other non-render reads do not evict; insufficient eligible residency still fails closed at 256 MiB. I/O is synchronous during save and integrity preflight; large-map memory profiling remains open (T-148/T-149).

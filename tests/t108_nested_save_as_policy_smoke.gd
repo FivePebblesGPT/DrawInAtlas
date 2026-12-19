@@ -221,7 +221,7 @@ func _run() -> void:
 		reloaded.instance_info(str(i2.value))["source_id"] == aid,
 		"portable reload preserves both independent Atlas bindings")
 	var before_failure: Dictionary = lib.export_index()
-	var index_file: String = root.path_join("source/Objects/Campaign.scn.atlas-object-index.json")
+	var index_file: String = lib._index_path()
 	var original_sha: String = FileAccess.get_sha256(index_file)
 	var directory: DirAccess = DirAccess.open(root.path_join("source/Objects"))
 	var before_dirs: PackedStringArray = directory.get_directories()

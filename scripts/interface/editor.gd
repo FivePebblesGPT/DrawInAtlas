@@ -1058,7 +1058,11 @@ func _on_sample(discard_unsaved: bool = false) -> void:
 		drawing_composition.registry = AtlasDrawingRegistry.new()
 		# Resetting the document must not silently disable the root-concurrency lease.
 		drawing_composition.registry._loaded_root_digest = previous_root
-		drawing_composition.set_library(AtlasObjectLibrary.new(ProjectSettings.globalize_path(save_path)))
+		var current_library: AtlasObjectLibrary = drawing_composition.library
+		var blank_library: AtlasObjectLibrary = AtlasObjectLibrary.new(ProjectSettings.globalize_path(save_path))
+		if current_library != null and current_library.campaign_path == blank_library.campaign_path:
+			blank_library._index_hash = current_library._index_hash
+		drawing_composition.set_library(blank_library)
 		if object_source_manager != null:
 			object_source_manager.bind_library(drawing_composition.library)
 		_refresh_asset_browser()

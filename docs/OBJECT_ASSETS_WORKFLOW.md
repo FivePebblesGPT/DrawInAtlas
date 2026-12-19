@@ -29,7 +29,13 @@ The IDs here are **illustrative**; the registry generates opaque stable IDs (do 
 7. **Delete A:** `delete_asset(asset-A, "cancel")` does nothing; `"remove"` removes A's linked placement records; `"null"` deletes the A registry entry but retains affected placements as **NULL**. For a retained instance J, `instance_info(J)` reports `status: "NULL"` and preserves J's `instance_id`, original `source_id: asset-A`, original transform and map/floor/detail. It can be selected through a bounded marker, not guessed art. The deletion UI is **not yet implemented**.
 8. **Copy/reopen and repair:** move the entire campaign directory, including `Objects/`, `Drawings/`, `Fonts/` and generation indexes: intact relative links reopen; the component-level Object registry exposes missing/corrupt source files as NULL instead of silently substituting a similarly named asset. **The T-066 campaign loader is stricter:** if a referenced source file is absent or corrupt, generation integrity validation rejects that generation and tries the independently valid backup; it does not promise to open a corrupt generation with NULL artwork. The user must inspect the original source ID, restore the exact verified file or use an **explicit future** repair/relink action (T-065). No automatic same-name matching or silent replacement is allowed.
 
-**Save hierarchy:** `AtlasObjectLibrary` still has a transitional component-level `Objects/<campaign-filename>.atlas-object-index.json` for direct library operations and tests. The **authoritative Atlas campaign Save/Load** is the T-066 generation/pointer snapshot, not a lone `.scn` nor that component index. Source files remain immutable and versioned; the source library and campaign generation must be preserved as a unit when copying a portable project. Unreferenced saved B is **not** automatically garbage-collected.
+**Save hierarchy:** Source Save, Save As, and placement commands publish to
+one working registry, `Objects/<campaign-filename>.atlas-object-index.bin`.
+Campaign Save captures its frozen `objects.bin` record alongside the drawings
+and map metadata. Campaign Open restores the selected generation, and Copy
+requires the working registry to match that checkpoint. Move the entire
+directory so immutable revisions travel with both records. The retired JSON
+index is unsupported. Unreferenced saved B is **not** automatically garbage-collected.
 
 ## Deletion, NULL and explicit repair
 

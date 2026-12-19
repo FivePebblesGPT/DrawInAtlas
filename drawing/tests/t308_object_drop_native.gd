@@ -192,9 +192,9 @@ func run() -> void:
 	var victim: DrawingDocument = DrawingDocument.new("t308-unsafe-check")
 	var original_revision: int = victim.revision
 	check(not victim.commit_linked_object(forged, app.asset_browser.index, Vector2i.ZERO, DrawingDocument.ROOT_ID, 0, victim.revision).ok and victim.revision == original_revision, "model authorization cannot be bypassed")
-	var registry_marker: String = objects.path_join("Test.atlas-object-index.json")
+	var registry_marker: String = objects.path_join("Test.scn" + DrawingAssetBrowserIndex.ATLAS_INDEX_SUFFIX)
 	stream = FileAccess.open(registry_marker, FileAccess.WRITE)
-	stream.store_string("{}")
+	stream.store_buffer("DIAOBJ02".to_ascii_buffer())
 	stream.close()
 	check(not victim.commit_linked_object(token, app.asset_browser.index, Vector2i.ZERO, DrawingDocument.ROOT_ID, 0, victim.revision).ok and victim.revision == original_revision, "loose source inside Atlas registry root rejected")
 	DirAccess.remove_absolute(registry_marker)

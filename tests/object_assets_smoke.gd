@@ -45,12 +45,6 @@ func _context(map_id: String, instance_id: String, asset_id: String) -> DrawingH
 	return context
 
 
-func _save_json(path: String, content: Dictionary) -> void:
-	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	file.store_string(JSON.stringify(content))
-	file.close()
-
-
 func _remove_tree(path: String) -> void:
 	var directory: DirAccess = DirAccess.open(path)
 	if directory == null:
@@ -347,10 +341,12 @@ func _run() -> void:
 	_check(portable.instance_info(b_id).is_empty() and not portable.asset_exists(b_id),
 		"replacement source rejected by saved digest")
 	# Forged traversal path is rejected without reading outside Objects/.
-	var index_path: String = renamed.path_join("Objects/Campaign.scn.atlas-object-index.json")
+	var index_path: String = portable._index_path()
 	var forged: Dictionary = portable.export_index()
 	forged["assets"][0]["path"] = "Objects/../secret.drawing"
-	_save_json(index_path, forged)
+	var encoded: DrawingResult = AtlasObjectLibrary.pack_index(forged)
+	_check(encoded.ok and AtlasStoreIO.new().write_bytes(index_path, encoded.value) == OK,
+		"stage a checksummed binary registry with a malformed path")
 	var suspicious: AtlasObjectLibrary = AtlasObjectLibrary.new(renamed.path_join("Campaign.scn"))
 	_check(not suspicious.load().ok, "malicious relative-path traversal rejected")
 	print("OBJECT_ASSETS_PASSED (%d checks; %d failed)" % [checks, failed])

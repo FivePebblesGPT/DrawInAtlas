@@ -57,12 +57,12 @@ class StorageDocsContractTests(unittest.TestCase):
         bundle = (ROOT / "scripts/persistence/campaign_bundle.gd").read_text()
         manifest = (ROOT / "addons/drawing/bundle_manifest.gd").read_text()
         chunk = (ROOT / "addons/drawing/chunk_store.gd").read_text()
-        for needle in ("atlas-campaign-root-v2", "atlas-campaign-generation-v2",
+        for needle in ("atlas-campaign-root-v3", "atlas-campaign-generation-v3",
                        "drawing-sparse-manifest-v2", "Campaign.atlas",
                        "Campaign.atlas.bak", "generation.bin", ".zst"):
             self.assertIn(needle, contract)
-        self.assertIn('const ROOT_SCHEMA: String = "atlas-campaign-root-v2"', bundle)
-        self.assertIn('const GENERATION_SCHEMA: String = "atlas-campaign-generation-v2"', bundle)
+        self.assertIn('const ROOT_SCHEMA: String = "atlas-campaign-root-v3"', bundle)
+        self.assertIn('const GENERATION_SCHEMA: String = "atlas-campaign-generation-v3"', bundle)
         self.assertIn('const SCHEMA: String = "drawing-sparse-manifest-v2"', manifest)
         self.assertIn('"Drawings/chunks/%s/%s.zst"', chunk)
         for source in ("scripts/campaign/drawing_registry.gd", "scripts/persistence/campaign_bundle.gd",

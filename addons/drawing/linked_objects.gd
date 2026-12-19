@@ -32,7 +32,7 @@ static func standalone_catalog(index: DrawingAssetBrowserIndex) -> bool:
 		if name.is_empty():
 			break
 		count += 1
-		if count > DrawingAssetBrowserIndex.MAX_CANDIDATES or name.ends_with(".atlas-object-index.json"):
+		if count > DrawingAssetBrowserIndex.MAX_CANDIDATES or DrawingAssetBrowserIndex.atlas_registry_marker(name):
 			safe = false
 			break
 	directory.list_dir_end()

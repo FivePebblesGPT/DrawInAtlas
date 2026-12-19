@@ -16,6 +16,7 @@ class FaultIO extends AtlasStoreIO:
 	var file_writes: int = 0
 	var renames: int = 0
 	var before_decode: Callable
+	var before_encode: Callable
 
 	func write_bytes(location: String, bytes: PackedByteArray) -> Error:
 		file_writes += 1
@@ -37,6 +38,13 @@ class FaultIO extends AtlasStoreIO:
 			before_decode = Callable()
 			pending.call()
 		return super.decode_scene(bytes)
+
+	func encode_scene(scene: PackedScene) -> PackedByteArray:
+		if before_encode.is_valid():
+			var pending: Callable = before_encode
+			before_encode = Callable()
+			pending.call()
+		return super.encode_scene(scene)
 
 
 
@@ -334,6 +342,21 @@ func _portable_assets_and_fonts() -> void:
 	_check(encoded.ok, "store text, raster, Objects and fonts in one generation: " + encoded.message)
 	if not encoded.ok:
 		return
+	var pinned: AtlasStoreResult = AtlasCampaignBundle.load(path_a)
+	var second_library: AtlasObjectLibrary = AtlasObjectLibrary.new(path_a)
+	_check(pinned.error == OK and second_library.load().ok, "capture campaign and working Object leases")
+	var late: FaultIO = FaultIO.new()
+	late.before_encode = func() -> void:
+		_check(second_library.set_instance_metadata(placed.value,
+			second_library.instance_info(placed.value)["revision"],
+			{"integer_tag": -9007199254740993, "concurrent": true}).ok,
+			"another Object writer publishes while the campaign is staging")
+	var stale_save: DrawingResult = AtlasCampaignBundle.save(pinned.campaign, pinned.registry, pinned.library,
+		path_a, late)
+	_check(stale_save.code == "STALE_INDEX" and AtlasCampaignBundle.load(path_a).generation == encoded.value["generation"],
+		"late Object publication cannot be silently included in a campaign checkpoint")
+	_check(AtlasCampaignBundle.save(campaign, registry, second_library, path_a).ok,
+		"checkpoint succeeds with the refreshed working registry")
 	_check(FileAccess.file_exists(original.path_join("Fonts/OFL-1.1.txt")), "font license copied to portable folder")
 	_check(FileAccess.file_exists(original.path_join("Fonts/lato-regular-v1.ttf")), "font bytes copied to portable folder")
 	_check(FileAccess.file_exists(original.path_join("Fonts/lato-italic-v1.ttf")),

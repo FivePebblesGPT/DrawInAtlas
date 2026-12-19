@@ -68,14 +68,15 @@ layer and nested semantic IDs so later edits cannot mutate the original.
 
 ## Portable storage and safety
 
-The T-060 **temporary component-level** index is
-`Objects/<campaign-filename>.atlas-object-index.json` beside the campaign's
-`.scn` file. It references only canonical relative paths under
+The T-331 working index is
+`Objects/<campaign-filename>.atlas-object-index.bin`. Its schema is
+`atlas-objects-v2` in a bounded `DIAOBJ02` record. The same record is frozen
+as `objects.bin` inside each campaign generation. It references canonical relative paths under
 `Objects/<asset-id>/vNNNNNN.drawing` and SHA-256 fingerprints; opaque IDs are
 never derived from paths or display names. The index is written via a flushed
-same-directory temporary file and a single rename. It checks that the index
-has not changed since this library handle loaded it and fails closed if a
-second writer modified the registry. Symlink components, `..` traversal,
+same-directory temporary file and a single rename. The writer holds a native
+lease while checking the captured index digest and publishing the replacement.
+Symlink components, `..` traversal,
 noncanonical names, corrupt/replaced source files, duplicate IDs and unsafe
 transforms are rejected. Unreachable staged files may be cleaned on a later
 safe retention pass; no zero-reference automatic deletion is allowed.

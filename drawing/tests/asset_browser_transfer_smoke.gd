@@ -127,9 +127,9 @@ func run() -> void:
 	var managed_source: String = input_folder.path_join("managed.drawing")
 	check(write_source(managed_source, "asset-managed", "Managed"),
 		"write candidate Atlas-managed source")
-	var managed_index: String = objects.path_join("Campaign.scn.atlas-object-index.json")
+	var managed_index: String = objects.path_join("Campaign.scn" + DrawingAssetBrowserIndex.ATLAS_INDEX_SUFFIX)
 	var registry_file: FileAccess = FileAccess.open(managed_index, FileAccess.WRITE)
-	registry_file.store_string("{}")
+	registry_file.store_buffer("DIAOBJ02".to_ascii_buffer())
 	registry_file.close()
 	check(TRANSFERS.import_file(index, managed_source).code == "ATLAS_REGISTRY" and
 		not FileAccess.file_exists(objects.path_join("asset-managed.drawing")),

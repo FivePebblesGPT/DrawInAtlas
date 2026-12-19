@@ -52,6 +52,10 @@ static func _copy_directory(source: String, target: String, counters: Dictionary
 	for name: String in files:
 		if directory.is_link(name) or name == "." or name == "..":
 			return DrawingResult.failure("COPY_LINK", "Linked or invalid project file")
+		if name.ends_with(DrawingAssetBrowserIndex.RETIRED_ATLAS_INDEX_SUFFIX):
+			return DrawingResult.failure("FORMAT", "Legacy JSON Object indexes are unsupported")
+		if name.ends_with(DrawingAssetBrowserIndex.ATLAS_INDEX_SUFFIX + ".lock"):
+			continue # A destination writer creates its own lease marker.
 		var copied: DrawingResult = _copy_file(source.path_join(name),
 			target.path_join(name), counters, before_file)
 		if not copied.ok:
@@ -103,16 +107,15 @@ static func copy_portable(source_path: String, destination_path: String,
 	if loaded.error != OK or loaded.recovered:
 		return DrawingResult.failure("COPY_SOURCE", "Source's current generation is not fully valid")
 	var original_hash: String = loaded.registry._loaded_root_digest
-	# A newer transitional Objects index represents unsaved campaign changes.
-	# Do not ship it as if it belonged to the last authoritative generation.
-	var object_index: String = source_dir.path_join("Objects").path_join(
-		source.get_file() + ".atlas-object-index.json")
-	if FileAccess.file_exists(object_index):
-		if not AtlasObjectLibrary._portable_path_has_no_links(object_index):
-			return DrawingResult.failure("COPY_LINK", "Source Object index is linked")
-		var parsed_objects: Variant = JSON.parse_string(FileAccess.get_file_as_string(object_index))
-		var current_objects: Variant = JSON.parse_string(JSON.stringify(loaded.library.export_index()))
-		if not parsed_objects is Dictionary or parsed_objects != current_objects:
+	# A newer working index represents uncheckpointed changes. Compare its
+	# exact binary bytes with the frozen registry, with no text normalization.
+	var working: DrawingResult = loaded.library.capture_working_index()
+	if not working.ok:
+		return working
+	var object_hash: String = working.value["digest"]
+	if not object_hash.is_empty():
+		var frozen: DrawingResult = AtlasObjectLibrary.pack_index(loaded.library.export_index())
+		if not frozen.ok or DrawingBinaryRecord.digest(frozen.value).hex_encode() != object_hash:
 			return DrawingResult.failure("STALE_OBJECTS", "Save the modified Object registry into a campaign generation first")
 	var source_backup: String = AtlasCampaignBundle.backup_path(source)
 	var backup: DrawingResult = AtlasCampaignBundle._read_pointer(source_backup)
@@ -138,10 +141,14 @@ static func copy_portable(source_path: String, destination_path: String,
 				counters, before_file)
 	if copied.ok:
 		var source_index: String = stage.path_join("Objects").path_join(
-			source.get_file() + ".atlas-object-index.json")
+			AtlasObjectLibrary.index_filename(source.get_file()))
 		var destination_index: String = stage.path_join("Objects").path_join(
-			destination.get_file() + ".atlas-object-index.json")
-		if source_index != destination_index and FileAccess.file_exists(source_index):
+			AtlasObjectLibrary.index_filename(destination.get_file()))
+		if not object_hash.is_empty() and FileAccess.get_sha256(source_index) != object_hash:
+			copied = DrawingResult.failure("STALE_OBJECTS", "Working Object registry changed during copy")
+		elif object_hash.is_empty() and FileAccess.file_exists(source_index):
+			copied = DrawingResult.failure("STALE_OBJECTS", "Working Object registry appeared during copy")
+		elif source_index != destination_index and FileAccess.file_exists(source_index):
 			if FileAccess.file_exists(destination_index) or \
 				DirAccess.rename_absolute(source_index, destination_index) != OK:
 				copied = DrawingResult.failure("COPY_INDEX", "Cannot retarget the Objects registry filename")
@@ -157,10 +164,15 @@ static func copy_portable(source_path: String, destination_path: String,
 			copied = DrawingResult.failure("COPY_VERIFY", "Staged project generation did not validate")
 		elif not backup_hash.is_empty() and FileAccess.get_sha256(AtlasCampaignBundle.backup_path(staged_path)) != backup_hash:
 			copied = DrawingResult.failure("COPY_VERIFY", "Staged backup generation did not validate")
+		elif not backup_hash.is_empty() and AtlasCampaignBundle._load_one(staged_path,
+				AtlasCampaignBundle.backup_path(staged_path), AtlasStoreIO.new()).error != OK:
+			copied = DrawingResult.failure("COPY_VERIFY", "Staged backup references are incomplete")
 		elif FileAccess.get_sha256(source_root) != original_hash:
 			copied = DrawingResult.failure("STALE_ROOT", "Source root changed during project copy")
 		elif not _same_backup(source_backup, backup_hash):
 			copied = DrawingResult.failure("STALE_ROOT", "Source backup changed during project copy")
+		elif not loaded.library._index_unchanged() or loaded.library._index_hash != object_hash:
+			copied = DrawingResult.failure("STALE_OBJECTS", "Source Object registry changed during project copy")
 		elif DirAccess.dir_exists_absolute(dest_dir) or FileAccess.file_exists(dest_dir) or \
 				DirAccess.rename_absolute(stage, dest_dir) != OK:
 			copied = DrawingResult.failure("COPY_PUBLISH", "Destination appeared or could not be published")

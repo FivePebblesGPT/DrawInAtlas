@@ -13,9 +13,7 @@ static func _identifier(value: Variant) -> bool:
 
 
 static func _revision(value: Variant) -> bool:
-	return (value is int or value is float) and is_finite(float(value)) \
-		and float(value) >= 0.0 and float(value) <= 2147483647.0 \
-		and floorf(float(value)) == float(value)
+	return value is int and value >= 0 and value <= 2147483647
 
 
 static func _child_valid(row: Dictionary) -> bool:

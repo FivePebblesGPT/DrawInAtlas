@@ -6,10 +6,19 @@ extends RefCounted
 const MAX_ASSETS: int = 512
 const MAX_CANDIDATES: int = 2048
 const MAX_OBJECT_BYTES: int = 64 * 1024 * 1024
+const ATLAS_INDEX_SUFFIX: String = ".atlas-object-index.bin"
+const RETIRED_ATLAS_INDEX_SUFFIX: String = ".atlas-object-index.json"
 
 var root_path: String = ""
 var entries: Array[Dictionary] = []
 var warnings: Array[String] = []
+
+
+## A registry filename reserves the folder even if its contents are missing or
+## damaged. Standalone never parses a campaign's registry.
+static func atlas_registry_marker(name: String) -> bool:
+	return name.ends_with(ATLAS_INDEX_SUFFIX) or name.ends_with(RETIRED_ATLAS_INDEX_SUFFIX) or \
+		name.ends_with(ATLAS_INDEX_SUFFIX + ".lock")
 
 
 ## Reject links anywhere in an absolute filesystem path, not only its leaf.
