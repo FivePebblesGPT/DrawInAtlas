@@ -2,6 +2,9 @@
 
 T-330 converts T-066's generation records to binary. The existing per-document stride and sparse per-tile `.zst` layout remain in use. T-067's recommendation of 512×512 tiles for new documents and segmented packs has not been deployed.
 
+The [persistence audit](PERSISTENCE_AUDIT.md) inventories the application
+entry points and explains the remaining JSON interoperability and tooling uses.
+
 ## Authority, paths, and portable identity
 
 The application accepts an absolute logical `Campaign.scn` path. Atlas writes a sibling `Campaign.atlas` atomic root pointer and `Campaign.atlas.bak` recovery pointer. Those point to immutable generation files:

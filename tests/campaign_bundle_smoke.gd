@@ -602,6 +602,14 @@ func _binary_metadata_contract() -> void:
 		AtlasCampaignBundle.save(campaign, registry, null, slot).code == "FORMAT" and
 		FileAccess.get_file_as_bytes(old_path) == json_bytes and not FileAccess.file_exists(AtlasCampaignBundle.root_path(slot)),
 		"legacy JSON is rejected in its old filename without creating a replacement")
+	var backup_path: String = AtlasCampaignBundle.backup_path(slot)
+	var primary_path: String = AtlasCampaignBundle.root_path(slot)
+	_check(io.write_bytes(primary_path, PackedByteArray([0x44, 0x49, 0x41])) == OK and
+		io.write_bytes(backup_path, json_bytes) == OK, "stage a truncated binary head and a JSON recovery candidate")
+	var refused: AtlasStoreResult = AtlasCampaignBundle.load(slot)
+	_check(refused.error == ERR_FILE_CORRUPT and not refused.recovered and refused.campaign == null and
+		FileAccess.get_file_as_bytes(backup_path) == json_bytes,
+		"campaign recovery rejects JSON at the binary backup path without touching its bytes")
 	var invalid_path: String = folder.path_join("WrongSchema.scn")
 	_check(io.write_bytes(AtlasCampaignBundle.root_path(invalid_path), raw) == OK and
 		AtlasCampaignBundle.load(invalid_path).error == ERR_FILE_CORRUPT,

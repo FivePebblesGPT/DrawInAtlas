@@ -57,6 +57,7 @@ atlas: import-atlas
 build: import-drawing import-atlas
 
 test: build
+	@"$(PYTHON)" -m unittest discover -s tests -p 'test_binary_persistence_policy.py'
 	@$(MAKE) verify-binary-drawing
 	@$(MAKE) verify-native-text-source
 	@$(MAKE) verify-native-subtree-source

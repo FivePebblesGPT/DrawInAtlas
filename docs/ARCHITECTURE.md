@@ -222,7 +222,7 @@ For a single-machine projector, do not assume merely hiding nodes in the GM view
 
 ## 7. Persistence and large-map handling
 
-- Campaign storage is a versioned directory/bundle with JSON metadata and content chunks; see [Data model](DATA_MODEL.md).
+- Campaign storage uses a binary root and recovery pointer, native scene metadata, binary indexes, and sparse content chunks; see the [storage contract](DRAWING_STORAGE_CONTRACT.md).
 - Use stable UUID-like string IDs rather than filenames/array offsets to refer to documents, layers, placements and links.
 - Store raster chunks, sparse tile chunks, object lists and thumbnails independently for efficient partial loading.
 - Dirty tracking occurs at document and chunk granularity. Save atomically via temporary files/manifest swap or equivalent recovery technique.

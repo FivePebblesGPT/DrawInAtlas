@@ -681,7 +681,7 @@ configures a provisional `DrawingNativeTiles` at the saved revision and
 calls existing same-revision `import_source` for each signed RGBA8 tile. All
 imports must succeed before attaching the store and corresponding source
 identities. No metadata revision, native token or dirty state is created.
-Binary, JSON and portable Object readers share this path; a fresh Object
+Standalone and portable Object binary readers share this path; a fresh Object
 draft has its own store with no previous history. Sparse `open_manifest`
 remains lazy. The file's existing 128 MiB expanded raster limit bounds the
 new native source copy; actual process memory also includes Godot projection

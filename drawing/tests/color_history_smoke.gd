@@ -24,8 +24,16 @@ func run() -> void:
 	check(DrawingWorkspacePreferences.decode({}).is_empty(), "missing schema rejected")
 	check(DrawingWorkspacePreferences.decode({"schema": 5, "record_selection_history": true}).is_empty(), "future schema rejected")
 	check(DrawingWorkspacePreferences.decode({"schema": 3, "record_selection_history": 1}).is_empty(), "nonboolean toggle rejected")
-	check(DrawingWorkspacePreferences.read_file(PREF_FILE).is_empty(), "no settings defaults safely")
+	var legacy_path: String = PREF_FILE.trim_suffix(".bin") + ".json"
+	var legacy: PackedByteArray = '{"schema":1,"record_selection_history":true}'.to_utf8_buffer()
+	var retired: FileAccess = FileAccess.open(legacy_path, FileAccess.WRITE)
+	check(retired != null and retired.store_buffer(legacy), "stage a valid retired preference at its former suffix")
+	if retired != null:
+		retired.close()
+	check(DrawingWorkspacePreferences.read_file(PREF_FILE).is_empty(), "legacy sibling cannot supply current settings")
 	check(DrawingWorkspacePreferences.save_file(PREF_FILE, true), "atomic preference write true")
+	check(FileAccess.get_file_as_bytes(legacy_path) == legacy, "binary publication leaves the retired file untouched")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(legacy_path))
 	check(DrawingWorkspacePreferences.read_file(PREF_FILE).get("record_selection_history") == true,
 		"preference reopens independently")
 	check(DrawingWorkspacePreferences.save_file(PREF_FILE, false), "atomic replacement false")

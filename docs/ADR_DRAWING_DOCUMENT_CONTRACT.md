@@ -113,7 +113,9 @@ ChunkStore.put_staged(canonical_bytes) -> Result<BlobRef>        # immutable
 
 ## 7. Portable persistence and generation publication
 
-**Logical structure (sample names, NOT frozen format/extension):**
+**Deployed format:** see the [binary storage contract](DRAWING_STORAGE_CONTRACT.md). Atlas publishes `Campaign.atlas` with `Campaign.atlas.bak` recovery; the generation's `campaign.scn` is one native metadata component. Independently published Object revisions use a binary working index. The following structure and transaction are the original proposal.
+
+**Historical logical structure (sample names):**
 
 ```text
 Campaign.scn                      # authoritative native campaign root, replaced atomically
@@ -136,7 +138,7 @@ The campaign root contains the authoritative registry, a generation ID, publishe
 4. Retain last known-good root/generation, then use **one atomic replace of `Campaign.scn`** (same-filesystem rename/replace; choose and test Windows/Linux implementation), including its generation guard. Never try to atomically rename a set of unrelated manifests or directories. On failure, retain previous root and leave staged blobs unreachable for later safe cleanup.
 5. Mark in-memory savepoints published only if the root promotion succeeds; otherwise retain dirty edits and report failure. Reopen picks the newest **fully verified** root or explicitly offers the retained verified backup; never auto-promote a partial generation. Backup selection must be visible and must not quietly discard a successfully published newer revision.
 
-**Important limitation:** POSIX rename atomicity does not alone prove power-loss durability (fsync files and directories); Windows replacement can fail if files are held open. Treat a failed replace as an error and preserve the old root. File formats, exact revision naming, delta journals, locking implementation, content store layout and compaction must be frozen and fault-injected by T-066. `AtlasCampaignStore` currently saves a **single native `.scn`** and has *no* multi-file transaction implementation. The sample above is a proposed implementable contract, not a claim of deployed storage.
+**Important limitation:** POSIX rename atomicity does not alone prove power-loss durability (fsync files and directories); Windows replacement can fail if files are held open. Treat a failed replace as an error and preserve the old root. The proposal predated T-066 generation publication; the current storage contract records the deployed names, leases, and recovery behavior.
 
 **GC/savepoints:** retain blobs/manifests reachable from current and backup generations, undo/redo and draft pins, and any intentionally saved unreferenced Object Asset (e.g. B after Save As undo). Never GC from refcount zero alone; safely compact only under explicit optimize/retention policy with a verified root and no live leases. `document.dirty` means revision differs from its published revision; `project.dirty` includes newly registered retained assets even after binding undo; private draft dirtiness is separate. Restoring pixels via undo is **not** equivalent to restoring the old project root if the asset library changed.
 

@@ -33,7 +33,7 @@ The generated archive uses zstd level 19 and is capped at **500 MiB** compressed
 For an explicitly network-isolated cold rebuild, use
 `tools/check_offline_toolchain.py` as documented in the toolchain guide.
 
-`drawing/main.tscn` is the entry scene, not a separate 'Drawing module' scene inside Atlas. For a clean isolated package use `python3 tools/build_drawing_app.py --output /tmp/drawing-project` and launch that project. The app is **not yet owner-accepted as usable**: live strokes, zoom, selection, layer and dock issues remain. `.drawing` Save/Open worked in the owner's reported test; older single-file Atlas `.scn` save descriptions below are historical. [Corrective tickets](docs/Index.md).
+`drawing/main.tscn` is the entry scene, not a separate 'Drawing module' scene inside Atlas. For a clean isolated package use `python3 tools/build_drawing_app.py --output /tmp/drawing-project` and launch that project. The app is **not yet owner-accepted as usable**. `.drawing` Save/Open worked in the owner's reported test. [Corrective tickets](docs/Index.md).
 
 ## Confirmed target interaction model
 
@@ -55,7 +55,7 @@ For an explicitly network-isolated cold rebuild, use
 - Ctrl+C/X/V copies/cuts/pastes objects; Ctrl+A selects Objects and Delete removes the selection. Native clipboard images are placed as image props. Ctrl+N opens New board, Ctrl+Z / Ctrl+Shift+Z undo/redo, Ctrl+S saves, and Escape cancels a gesture. An asterisk marks unsaved work.
 - New floors contain **Raster** and **Objects**, starting with the raster brush. Painting uses **4 pixels per board unit on each axis**. The Layers panel creates either layer type and imports images as movable props on Objects. Drawing on an older low-density raster upgrades its pixel dimensions with nearest-neighbor replication while preserving board size and placement. Selected-cell scope masks pixels and protects complete object footprints.
 - The Layers sidebar controls Raster and Objects names, visibility, locks, opacity and order. Tool choice selects an editable target of the correct type in the presented detail group; a missing target is created through history. Hidden/locked content remains protected.
-- Save/load uses `user://drawinatlas_campaign.scn`: one compressed binary scene containing every map and embedded lossless WebP artwork, plus an adjacent `drawinatlas_campaign.bak.scn` recovery generation. Load reports backup recovery instead of silently dropping bad content. Old JSON saves are left untouched and are not imported. Native save version 2 / dictionary schema 7 intentionally reject older prototype terrain-bearing saves; there is no data migration (T-050).
+- Atlas Save publishes `user://drawinatlas_campaign.atlas` and retains a validated `.atlas.bak` pointer. Each points to a complete generation with native scene metadata, binary Drawing and Object indexes, and sparse artwork. Load reports backup recovery; retired JSON saves are left untouched. See the [storage contract](docs/DRAWING_STORAGE_CONTRACT.md).
 - The sidebar supports Maps, Search, Layers and Tools views, draggable width, active-icon collapse, and Ctrl+B (Command+B on macOS).
 - One top menu bar provides **File** (new board/save/load), **Edit** (undo/redo), and **View** (sidebar, grid overlay, navigation). Drawing-tool choice lives in the categorized Tools sidebar; contextual options live in the grouped right inspector; the document title and dirty marker appear at the top right.
 - Normal zoom stays on the current board; automatic linked-map navigation is opt-in. Native distance/unit labels are independent per map and never rescale artwork.
@@ -91,15 +91,14 @@ Editor UI is composed in `prefab/*.tscn`, with controllers in
 `scripts/artwork/`. Commands and editing tools live in `scripts/editing/`,
 view/navigation services in `scripts/navigation/`, and save/load code in
 `scripts/persistence/`. The editable bundled campaign is in
-`examples/northern_marches.tres` (Godot Resources); user saves use a single embedded binary `.scn` and an adjacent validated
-`.bak.scn` recovery generation.
+`examples/northern_marches.tres` (Godot Resources).
 
 `AtlasEditor` composes scene-owned inspector/browser forms, an
 `AtlasArtworkEditor` for scoped editing and an `AtlasMapNavigator` for view
 state. See [Code readability](docs/CODE_READIBILITY.md) for responsibilities.
-The native campaign save implementation uses one binary **`.scn`**
-containing Resource-backed domain data and embedded lossless WebP chunks.
-No standalone `.res` or artwork sidecars are written.
+Keep the campaign's binary pointers and `Drawings/`, `Objects/`, and
+`Fonts/` together when moving a project. Standalone artwork and immutable
+Object revisions use the same binary `.drawing` format.
 
 ## Documentation
 

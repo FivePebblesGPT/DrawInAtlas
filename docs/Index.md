@@ -3,8 +3,9 @@ Standalone Drawing and the Atlas Object Editor restore dock layout, workspace
 options, recent colors, and the last Objects folder from binary preferences.
 [T-329](Tickets/T-329.md) through [T-331](Tickets/T-331.md) completed the
 Drawing, campaign, and Object registry conversions.
-[T-333](Tickets/T-333.md) is Ready for the repository-wide audit and
-exact-head validation. T-334 remains Blocked; T-250 remains Manual Review.
+[T-333](Tickets/T-333.md) is In Progress: the [persistence audit](PERSISTENCE_AUDIT.md)
+and JSON guard are in place; exact-head validation follows. T-334 remains
+Blocked; T-250 remains Manual Review.
 
 **2026-11-27 PR #24 CI checkpoint:** [Regression fixture reconciliation](Tickets/T-106.md#2026-11-27--pr-24-regression-fixture-reconciliation) addresses the hosted T-120/T-110/T-148 failures on `7c53e17`; T-180 stopped at the same T-148 assertion. Fresh hosted validation is pending; T-106/T-148/T-180 remain In Progress and T-250 remains Manual Review.
 
@@ -761,7 +762,7 @@ T-096 is blocked on T-149 because the pending native source/preview path would i
 
 | Ticket | Status | Scope / next gate | Hard dependencies |
 | --- | --- | --- | --- |
-| [T-333 · Audit and verify binary-only application persistence](Tickets/T-333.md) | Ready | No-JSON persistence audit and exact-head native/offline/hosted validation before PR finalization. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md), [T-331](Tickets/T-331.md), [T-332](Tickets/T-332.md) |
+| [T-333 · Audit and verify binary-only application persistence](Tickets/T-333.md) | In Progress | [Persistence inventory and JSON guard](PERSISTENCE_AUDIT.md); exact-head validation on `sprint/2026-12-18`. | [T-329](Tickets/T-329.md), [T-330](Tickets/T-330.md), [T-331](Tickets/T-331.md), [T-332](Tickets/T-332.md) |
 | [T-334 · Plan repository-wide legacy and unused code removal](Tickets/T-334.md) | Blocked | Deferred reachability audit and bounded cleanup plan; no deletions yet. | [T-333](Tickets/T-333.md), [T-150](Tickets/T-150.md) |
 
 
